@@ -1,0 +1,358 @@
+---
+title: "PLAD8310_6_tidyverse"
+author: "Zach Johnson"
+date: "`r Sys.Date()`"
+output:
+  html_document: default
+  word_document: default
+  pdf_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+#Zach#
+workpath <- "C:/Users/zejpo/OneDrive/Documents/Work/TAing/PLAD 8310 (Spring 2025)/Lecture 4 & 5 & 6"
+
+setwd(workpath)
+```
+
+```{r library}
+library(tidyverse)
+library(patchwork)
+```
+
+Today will be the last of three sessions on data wrangling with ```tidyverse```, focusing on transforming and merging data. Last week we did some rudimentary cleaning of our election data, so let's go ahead and load that data into our Environment so we can continue with it. 
+
+```{r dutch}
+load("dutch.Rdata")
+load("mig.Rdata")
+load("bevolking.Rdata")
+```
+
+I'd like to provide a more fulsome description of each of these datasets before we proceed. First, the dutch data is is split into observations (which are all listed Dutch municipalities) and variables (which are the vote shares of each party in 2021 and 2023). If you take a look at the Dutch variables, you can see the acronyms that identify the party and then "21" or "23" to indicate the year the election took place.
+
+For the migration data, we again have observations that are Dutch municipalities, but the variables are now different. We have the number of immigrants total AND by class to that municipality in the time that took place between the two elections. 
+
+Finally, the people data also has observations that are Dutch municipalities, but the "pop" variable indicates the population of that district. 
+
+Now, we are looking to explain shifts in electoral outcomes between 2021 and 2023 with immigration and housing costs. For now, let's just focus on the migration data. We will join the dataframes first, then worry about transforming the data.
+
+To start, we note that many observations in the datasets have district codes but no information. We are going to change that.
+
+```{r}
+mig_clean <- mig_clean %>% filter(rowSums(dplyr::select(., -code)) != 0)
+people_clean <- people_clean %>% filter(rowSums(dplyr::select(., -code)) != 0)
+```
+
+
+Before joining data, you need to check three things. First, the ID Names Check makes sure that only a single variable exists in both frames. Second, the Unique Values Check makes sure that each value of that single variable uniquely identifies an observation. Third, the ID Values Check verifies that the observations in one dataframe are present in the other. 
+
+As you can see in the environment, one frame has two more observations than the other, so we shouldn't expect our frames to fully satisfy the third test. However, ideally all observations in the ```dutch_clean``` object should also be in the ```mig_clean``` object. Let's perform our checks:
+
+```{r id_names}
+# ID Names Check
+intersect(names(dutch_clean), names(mig_clean))
+```
+
+The above indicates that we have one variable in common between "dutch_clean" and "mig_clean", which is "code".
+
+```{r unique_values}
+# Unique Values Check Dutch Clean frame
+unique_code_dutch <- unique(dplyr::select(dutch_clean, code))
+nrow(unique_code_dutch)
+nrow(dutch_clean)
+
+# Unique Values Check Mig Clean frame
+unique_code_mig <- unique(dplyr::select(mig_clean, code))
+nrow(unique_code_mig)
+nrow(mig_clean)
+
+```
+
+We see from the above that every row in the dutch and mig datasets are unique and have no duplicates. Great!
+
+```{r id_values}
+check1 <- anti_join(dutch_clean, mig_clean, by="code")
+table(check1$code)
+
+check2 <- anti_join(mig_clean, dutch_clean, by="code")
+table(check2$code)
+```
+Table 2 having observations is normal, as there are many more observations in the migration frame than the political results one. But the three observations in the first dataframe should not be there. Since each code has 4 numbers, the first two are obvious: Melle missed a number when he entered the data. Apparently,  went to my data-dictionary and saw that 016 has to be 0166 and 183 has to be 0183. GM1992 turned out to be a legitimate missing observation, as it was a newly formed municipality in 2023 (and so had no migration data for 2022). Let's fix those two missing observations, then perform the join.
+
+```{r fix_dutch}
+dutch_clean <- dutch_clean %>% 
+  mutate(
+    code = case_when(code == "GM016" ~ "GM0166",
+                     code == "GM183" ~ "GM0183",
+                     TRUE ~ code)
+  )
+
+check1 <- anti_join(dutch_clean, mig_clean, by="code")
+table(check1$code)
+```
+
+Now we do the merge. We want to use a so-called inner join, which keeps only observations that are in both dataframes. Alternatively, an full join keeps all observations regardless of which frames they exist in. A left join keeps all observations in the first frame, even if it is not in the right one, and a right join keeps all observations in the right frame, even if it is not in the left one. 
+
+```{r join}
+data_temp <- inner_join(dutch_clean, mig_clean)
+
+data_final <- inner_join(data_temp, people_clean)
+
+View(data_final)
+```
+
+As an aside: ```join``` basically adds columns (variables) but keeps the same (or fewer) observations. Alternatively, maybe you have a preliminary dataset, then want to add additional observations to it with the same variables as your original object. This you can do with ```bind_rows``` in ```tidyverse```. 
+
+Okay, now for the next step: transforming data. For this, we'll go back to our old friend ```mutate```, which allows us to create new variables out of existing ones using mathematical operators. Here are a couple of new variables I want to create:
+ * variables capturing shifts in vote shares for PVV, GL-PvdA, VVD, CDA, and D66
+ * a variable capturing combined vote share for coalition parties, as well as its shift
+ * a variable capturing combined vote shares for all far right parties, as well as its shift
+ * a variable capturing combined vote shares for all progressive parties, as well as its shift
+ * a variable capturing immigration normalized by the municipality's population. I will also multiply this by 10.000 so that there aren't too many decimal places. The interpretation will be...
+ * a variable that captures non-EU european immigrants (which will mostly be Ukrainian refugees)
+
+Let's show you how to do this using ```mutate```:
+
+```{r transform1}
+data_final <- data_final %>% 
+  mutate(
+    pvv_shift = pvv23 - pvv21,
+    glpvda_shift = glpvda23 - glpvda21,
+    vvd_shift = vvd23 - vvd21,
+    d66_shift = d6623 - d6621,
+    coal21 = vvd21 + d6621 + cda21 + cu21,
+    coal23 = vvd23 + d6623 + cda23 + cu23,
+    coal_shift = coal23 - coal21,
+    farr21 = pvv21 + fvd21 + ja21 + sgp21, 
+    farr23 = pvv23 + fvd23 + ja23 + sgp23,
+    farr_shift = farr23 - farr21,
+    prog21 = glpvda21 + d6621 + pvdd21 + volt21 + bij21,
+    prog23 = glpvda23 + d6623 + pvdd23 + volt23 + bij23,
+    prog_shift = prog23 - prog21,
+    not_union_europ_immig = europ_immig - union_immig, 
+    norm_total_immig = (total_immig / pop)*10000,
+    norm_europ_immig = (europ_immig / pop)*10000,
+    norm_union_immig = (union_immig / pop)*10000,
+    norm_noteurop_immig = (not_europ_immig / pop)*10000,
+    norm_notunioneurope_immig = (not_union_europ_immig / pop)*10000
+  )
+
+histogram1 <- ggplot(data_final, aes(coal_shift)) +
+  theme_light() +
+  geom_histogram(binwidth = 1)
+histogram2 <- ggplot(data_final, aes(farr_shift)) +
+  theme_light() +
+  geom_histogram(binwidth = 0.5)
+histogram3 <- ggplot(data_final, aes(prog_shift)) + 
+  theme_light() +
+  geom_histogram(binwidth = 0.5)
+histogram4 <- ggplot(data_final, aes(norm_total_immig)) +
+  theme_light() +
+  geom_histogram(binwidth = 20)
+histogram1 + histogram2 + histogram3 + histogram4
+```
+
+There are many more potential operators that are used often. If you have a variable that is very non-normally distributed (such as population or GDP), you will often log-transform it. Alternatively, if you suspect the relationship between two variables is non-linear, you can take a quadratic of one of your variables to satisfy the linearity in parameters assumption of OLS. Since our normalized total immigration variable looks to be pretty strongly right skewed, let's go ahead and log-transform it:
+
+```{r transform2}
+data_final <- data_final %>% 
+  mutate(log_immig = log(norm_total_immig, base = 10))
+ggplot(data_final, aes(log_immig)) +
+  theme_light() +
+  geom_histogram(binwidth = 0.025)
+```
+
+Another thing you will see often and will want to transform is a combination of ```character``` and ```numeric``` data. For example, several datasets measure years as "YR1999", "YR2000", etc, when it is often more convenient to have years in ```numeric``` format. We don't really have to do that with our current data, but let me show you how to do this using the ```code``` variable as an example. 
+
+```{r destring}
+data_final <- data_final %>% 
+  separate_wider_position(
+    code, 
+    c(gm = 2, code = 4)
+  ) %>% 
+  mutate(code = as.numeric(code)) %>% 
+  dplyr::select(!gm)
+```
+
+And there are many, **many** more functionalities in ```tidyverse```, honestly far too many for me to cover in two classes. Honestly, any problem with data you can conceive of probably has a tool to fix it in ```tidyverse```. If you run into something that you're uncertain about, use either R's help function (recall our first session), or the internet. You can also always approach me with any issues you may have :).
+
+
+------------------------------------ PART 2 --- Standardization --------------------------------------
+
+
+Now that we have our data cleaned and transformed, we can start to think about Standardization. Standardization is the process of creating new variables from existing ones that can help improve the performance of your model.
+
+For example, standardization (Z-score normalization) and normalization (min-max scaling) help make variables comparable, especially for machine learning models or regression analysis.
+
+**Standardization (Z-score)**
+This method transforms data to have a mean of 0 and a standard deviation of 1.
+```{r}
+data_final <- data_final %>%
+  mutate(norm_total_immig_z = (norm_total_immig - mean(norm_total_immig, na.rm = TRUE)) / sd(norm_total_immig, na.rm = TRUE))
+summary(data_final$norm_total_immig_z)
+```
+
+**Min-Max Normalization**
+```{r}
+data_final <- data_final %>%
+  mutate(norm_total_immig_minmax = (norm_total_immig - min(norm_total_immig, na.rm = TRUE)) /
+           (max(norm_total_immig, na.rm = TRUE) - min(norm_total_immig, na.rm = TRUE)))
+summary(data_final$norm_total_immig_minmax)
+```
+
+**Creating Categorical Variables**
+```{r}
+data_final <- data_final %>%
+  mutate(immig_category = cut(norm_total_immig,
+                              breaks = quantile(norm_total_immig, probs = c(0, 0.33, 0.67, 1), na.rm = TRUE),
+                              labels = c("Low", "Medium", "High"),
+                              include.lowest = TRUE))
+table(data_final$immig_category)
+```
+
+You can also use "case when" for more flexibility:
+```{r}
+data_final <- data_final %>%
+  mutate(farr_shift_category = case_when(
+    farr_shift > 5 ~ "Strong Increase",
+    farr_shift > 0 ~ "Slight Increase",
+    farr_shift == 0 ~ "No Change",
+    farr_shift > -5 ~ "Slight Decrease",
+    farr_shift > -10 ~ "Strong Decrease",
+  ))
+table(data_final$farr_shift_category)
+```
+
+
+------------------------------------ PART 3 --- Summarise --------------------------------------
+
+We can continue to analyze key points in this data using `summarise()`. This allows us to report: 
+- Immigration statistics  
+- Population statistics  
+- Electoral shifts across different parties  
+- Relationships between immigration and electoral change  
+
+---
+
+**Immigration Summary Per Municipality**
+
+We first compute immigration statistics, including total immigration per municipality and the proportion of non-EU immigrants.  
+
+```{r summarise_municipalities}
+dutch_summary <- data_final %>%
+  group_by(code) %>%
+  summarise(
+    total_immigration = sum(norm_total_immig, na.rm = TRUE),
+    total_population = sum(pop, na.rm = TRUE),
+    proportion_non_eu = sum(norm_noteurop_immig, na.rm = TRUE) / sum(norm_total_immig, na.rm = TRUE)
+  )
+
+head(dutch_summary)
+```
+
+**Municipalities with Highest Immigration**
+We can identify the top municipalities based on total immigration.
+
+```{r}
+top_municipalities <- dutch_summary %>%
+  arrange(desc(total_immigration)) %>%
+  head(10)
+
+print(top_municipalities)
+```
+
+**Visualizing Immigration Across Municipalities**
+```{r}
+top_municipalities <- dutch_summary %>%
+  arrange(desc(total_immigration)) %>%
+  head(10)  # Selects the top 10 municipalities by immigration
+
+ggplot(top_municipalities, aes(x = reorder(code, total_immigration), y = total_immigration)) +
+  geom_col(fill = "steelblue") +
+  theme_light() +
+  labs(title = "Top 10 Municipalities by Total Immigration",
+       x = "Municipality Code",
+       y = "Total Immigration") +
+  coord_flip()
+```
+
+**Electoral Shift Summary**
+We analyze vote share shifts for different parties, along with broader shifts in coalitions and ideologies.
+
+```{r}
+election_summary <- data_final %>%
+  summarise(
+    avg_pvv_shift = mean(pvv_shift, na.rm = TRUE),
+    avg_glpvda_shift = mean(glpvda_shift, na.rm = TRUE),
+    avg_vvd_shift = mean(vvd_shift, na.rm = TRUE),
+    avg_d66_shift = mean(d66_shift, na.rm = TRUE),
+    avg_coalition_shift = mean(coal_shift, na.rm = TRUE),
+    avg_far_right_shift = mean(farr_shift, na.rm = TRUE),
+    avg_progressive_shift = mean(prog_shift, na.rm = TRUE)
+  )
+
+print(election_summary)
+```
+
+`**Visualizing Electoral Shifts**
+
+```{r}
+histogram1 <- ggplot(data_final, aes(coal_shift)) +
+  theme_light() +
+  geom_histogram(binwidth = 1, fill = "red", color = "black") +
+  labs(title = "Coalition Vote Share Shift",
+       x = "Vote Share Change",
+       y = "Count of Municipalities")
+
+histogram2 <- ggplot(data_final, aes(farr_shift)) +
+  theme_light() +
+  geom_histogram(binwidth = 0.5, fill = "blue", color = "black") +
+  labs(title = "Far-Right Vote Share Shift",
+       x = "Vote Share Change",
+       y = "Count of Municipalities")
+
+histogram3 <- ggplot(data_final, aes(prog_shift)) +
+  theme_light() +
+  geom_histogram(binwidth = 0.5, fill = "green", color = "black") +
+  labs(title = "Progressive Vote Share Shift",
+       x = "Vote Share Change",
+       y = "Count of Municipalities")
+
+histogram1 + histogram2 + histogram3
+```
+
+**Relationship Between Immigration and Electoral Change**
+To understand whether immigration is related to electoral shifts, we compute correlation statistics.
+```{r}
+immigration_vs_votes <- data_final %>%
+  summarise(
+    cor_pvv_immig = cor(pvv_shift, norm_total_immig, use = "complete.obs"),
+    cor_coal_immig = cor(coal_shift, norm_total_immig, use = "complete.obs"),
+    cor_far_right_immig = cor(farr_shift, norm_total_immig, use = "complete.obs"),
+    cor_progressive_immig = cor(prog_shift, norm_total_immig, use = "complete.obs")
+  )
+
+print(immigration_vs_votes)
+```
+
+**Scatterplot of Immigration and Vote Share Change**
+```{r}
+ggplot(data_final, aes(x = norm_total_immig, y = farr_shift)) +
+  geom_point(alpha = 0.6, color = "blue") +
+  theme_light() +
+  labs(title = "Far-Right Vote Share Shift vs. Immigration",
+       x = "Normalized Immigration",
+       y = "Far-Right Vote Share Shift")
+```
+
+Conclusion
+Using summarise(), we can:
+- Compute key immigration and population statistics per municipality.
+- Identify top municipalities by immigration levels.
+- Analyze electoral shifts at different levels (individual parties, coalitions, ideological groups).
+- Examine potential correlations between immigration and electoral outcomes.
+- Visualize trends over time.

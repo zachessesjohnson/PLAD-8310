@@ -1,0 +1,354 @@
+---
+title: "PLAD8310_13_glm"
+author: "Zach Esses Johnson"
+date: "`r Sys.Date()`"
+output:
+  html_document: default
+  word_document: default
+  pdf_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Binary Outcome Models in R: Logit, Probit, and Linear Probability Models
+
+## Introduction
+
+This lecture covers three approaches to modeling binary outcomes:
+
+1. Linear Probability Model (LPM)
+   - A simple OLS regression applied to a binary outcome
+   - Easy to interpret but has significant limitations (P.S.: **I do not recommend using this**)
+2. Logit Model
+3. Probit Model
+
+We'll explore why logit and probit are preferred over LPM, with special attention to marginal effects.
+
+## Setup
+
+```{r}
+# Load necessary libraries
+library(ggplot2)
+library(dplyr)
+library(margins)
+library(gridExtra)
+library(marginaleffects)
+library(patchwork)
+
+# Set seed for reproducibility
+set.seed(999)
+
+# Generate sample data
+n <- 1000
+x <- rnorm(n, -3, 3)
+z <- 1 + 0.7*x + rnorm(n)
+p <- 1/(1 + exp(-z))  # true probability
+y <- rbinom(n, 1, p)  # binary outcome
+
+# Create dataset
+df <- data.frame(y = y, x = x)
+```
+
+## Linear Probability Model (LPM)
+
+The LPM simply applies OLS to a binary outcome:
+
+P(Y = 1|X) = β₀ + β₁X₁ + β₂X₂ + ... + βₖXₖ + ε
+
+```{r}
+# Fit LPM
+lpm_model <- lm(y ~ x, data = df)
+lpm_summary <- summary(lpm_model)
+lpm_coef <- round(coef(lpm_summary), digits = 3)
+print(lpm_coef)
+
+# Store fitted values (rounded to 3 decimal places)
+df$pred_lpm <- round(predict(lpm_model), digits = 3)
+```
+
+A one-unit increase in x is associated with a 8.9 point increase of the linear predictor of y=1. This is fine, right?
+
+
+### Issues with LPM
+
+```{r}
+# Check how many predictions fall outside valid probability range
+sum(df$pred_lpm < 0 | df$pred_lpm > 1)
+
+# Plot 1: Predicted probabilities
+lpm <- plot_predictions(lpm_model, condition = "x") +
+  geom_point(data = df, aes(x = x, y = y), alpha = 0.2) +
+  labs(title = "Linear Probability Model", 
+       y = "Probability(Y=1)",
+       x = "X") +
+  theme_minimal()
+
+# Plot 2: Marginal effects (constant for LPM)
+me_lpm <- plot_slopes(lpm_model, 
+                 variables = "x",
+                 condition = "x") +
+  labs(title = "LPM Marginal Effects", 
+       y = "Marginal Effect", 
+       x = "X") +
+  theme_minimal()
+
+# Combine plots
+lpm + me_lpm
+```
+
+LPM can predict probabilities outside the valid [0,1] range because of its linear functional form. Here's why this happens:
+
+## Key Limitations of LPM
+
+1. **Linear Structure**: LPM uses a simple equation: `Y = β₀ + β₁X + ε` to predict probabilities. This linear function extends infinitely in both directions with no built-in constraints.
+
+2. **No Bounds on Output**: Unlike logit and probit models that use specialized functions (logistic function and normal CDF) to constrain predictions between 0 and 1, LPM has no such mechanism.
+
+3. **Constant Marginal Effects**: In LPM, the effect of a one-unit change in X on probability is constant (β₁) regardless of X's value. This means:
+   - For large positive X values, predictions can exceed 1
+   - For large negative X values, predictions can fall below 0
+
+## Practical Example
+
+Consider an LPM where `P(Y=1) = 0.3 + 0.2X`:
+- When X = 4, prediction = 0.3 + 0.2(4) = 1.1 (impossible probability)
+- When X = -2, prediction = 0.3 + 0.2(-2) = -0.1 (impossible probability)
+
+This is why logit and probit models are generally preferred for binary outcomes, as they naturally constrain predictions to valid probability values.
+
+
+
+
+Our next step then is to apply a GLM called "Logistic Regression" or "logit".
+
+## Logit Model
+
+```{r}
+# Fit logit model
+logit_model <- glm(y ~ x, data = df, family = binomial(link = "logit"))
+
+# Round and display coefficients
+summary(logit_model)
+coef_table <- round(summary(logit_model)$coefficients, 3)
+printCoefmat(coef_table, digits = 3)
+
+# Calculate and display AME
+library(margins)
+mfx <- margins(logit_model)
+ame_summary <- summary(mfx)
+ame_table <- data.frame(
+  factor = ame_summary$factor,
+  AME = round(ame_summary$AME, 3),
+  SE = round(ame_summary$SE, 3),
+  z = round(ame_summary$z, 3),
+  p = round(ame_summary$p, 3)
+)
+print(ame_table)
+```
+
+### Visualizing Logit
+
+```{r}
+# Calculate average marginal effects
+mfx <- avg_slopes(logit_model)
+print(mfx)
+
+# Plot 1: Predicted probabilities
+p1 <- plot_predictions(logit_model, condition = "x") +
+  geom_point(data = df, aes(x = x, y = y), alpha = 0.2) +
+  labs(title = "Logit Model", y = "Probability(Y=1)") +
+  theme_minimal()
+
+# Plot 2: Marginal effects using plot_slopes correctly
+p2 <- plot_slopes(logit_model, 
+                 variables = "x",  # variable to compute slope for  
+                 condition = "x")  # show how effect varies across x values
+p2 <- p2 +
+  labs(title = "Logit Marginal Effects", y = "Marginal Effect") +
+  theme_minimal()
+
+# Combine plots with patchwork
+p1 + p2
+```
+
+## Probit Model
+
+```{r}
+# Fit probit model
+probit_model <- glm(y ~ x, data = df, family = binomial(link = "probit"))
+
+# Display summary with rounded coefficients
+probit_summary <- summary(probit_model)
+probit_coef <- round(probit_summary$coefficients, digits = 3)
+print(probit_coef)
+
+# Store predictions (rounded to 3 decimal places)
+df$pred_probit <- round(predict(probit_model, type = "response"))
+
+# Calculate marginal effects
+mfx_probit <- margins(probit_model)
+
+# Display marginal effects with rounded values
+mfx_summary <- summary(mfx_probit)
+mfx_summary_rounded <- data.frame(
+  factor = mfx_summary$factor,
+  AME = round(mfx_summary$AME, digits = 3),
+  SE = round(mfx_summary$SE, digits = 3),
+  z = round(mfx_summary$z, digits = 3),
+  p = round(mfx_summary$p, digits = 3),
+  lower = round(mfx_summary$lower, digits = 3),
+  upper = round(mfx_summary$upper, digits = 3)
+)
+
+print(mfx_summary_rounded)
+```
+
+### Visualizing Probit
+
+```{r}
+# Calculate average marginal effects of probit model
+mfx_probit <- avg_slopes(probit_model)
+print(mfx_probit)
+
+# Plot 1: Predicted probabilities from probit model
+p3 <- plot_predictions(probit_model, condition = "x") +
+  geom_point(data = df, aes(x = x, y = y), alpha = 0.2) +
+  labs(title = "Probit Model", y = "Probability(Y=1)", x = "X") +
+  theme_minimal()
+
+# Plot 2: Marginal effects using plot_slopes
+p4 <- plot_slopes(probit_model, 
+                 variables = "x",  # variable to compute slope for  
+                 condition = "x") +  # show how effect varies across x values
+  labs(title = "Probit Marginal Effects", y = "Marginal Effect", x = "X") +
+  theme_minimal()
+
+# Combine plots with patchwork
+p3 + p4
+```
+
+
+## Specialized Packages for Binary Outcome Models and Marginal Effects
+
+Several R packages offer specialized tools for analyzing binary outcomes and calculating/visualizing marginal effects.
+
+### Installation
+
+```{r}
+# Install these packages if you haven't already
+install.packages(c("marginaleffects", "ggeffects", "effects", "mfx", 
+                  "sjPlot", "modelsummary", "jtools", "interactions"))
+```
+
+### 1. marginaleffects
+
+```{r}
+# Create cut points across the range of x
+x_cutpoints <- seq(min(df$x), max(df$x), length.out = 10)
+
+# Calculate slopes at these specific points
+slopes_at_cuts <- slopes(logit_model, 
+                         newdata = datagrid(x = x_cutpoints),
+                         variables = "x")
+
+# Plot with whiskers
+ggplot(slopes_at_cuts, aes(x = x, y = estimate)) +
+  geom_point(size = 3, color = "blue") +
+  geom_errorbar(aes(ymin = conf.low, ymax = conf.high), 
+                width = 0.2, color = "blue") +
+  labs(title = "Logit Marginal Effects at Specific Cut Points",
+       subtitle = "With 95% Confidence Intervals",
+       y = "Marginal Effect",
+       x = "X") +
+  theme_minimal()
+```
+
+### 2. ggeffects
+
+```{r}
+library(ggeffects)
+
+# Predicted probabilities
+pred_logit <- ggpredict(logit_model, terms = "x [all]")
+pred_probit <- ggpredict(probit_model, terms = "x [all]")
+
+# Plot with confidence intervals
+plot(pred_logit)
+plot(pred_probit)
+
+# Compare models
+ggplot() +
+  geom_line(data = pred_logit, aes(x = x, y = predicted, color = "Logit")) +
+  geom_line(data = pred_probit, aes(x = x, y = predicted, color = "Probit")) +
+  scale_color_manual(values = c("Logit" = "red", "Probit" = "blue")) +
+  labs(title = "Predicted Probabilities", 
+       y = "Probability(Y=1)",
+       color = "Model") +
+  theme_minimal()
+```
+
+### 3. effects
+
+```{r}
+# Create a sequence of x values
+x_seq <- seq(min(df$x), max(df$x), length.out = 100)
+new_data <- data.frame(x = x_seq)
+
+# Calculate predicted probabilities
+new_data$logit_pred <- predict(logit_model, newdata = new_data, type = "response")
+new_data$probit_pred <- predict(probit_model, newdata = new_data, type = "response")
+
+# Plot both curves
+plot(new_data$x, new_data$logit_pred, type = "l", col = "red", 
+     xlab = "x", ylab = "Predicted Probability", 
+     main = "Logit vs Probit Predictions")
+lines(new_data$x, new_data$probit_pred, col = "blue")
+legend("topleft", legend = c("Logit", "Probit"), 
+       col = c("red", "blue"), lty = 1)
+```
+
+### 5. sjPlot
+
+```{r}
+library(sjPlot)
+
+# Plot predictions
+plot_model(logit_model, type = "pred", terms = "x [all]")
+```
+
+## Key Insights on Marginal Effects
+
+1. **LPM**: Constant marginal effects regardless of X values
+   - Coefficient equals marginal effect
+   - Unrealistic for most binary outcomes
+
+2. **Logit and Probit**: Variable marginal effects
+   - Highest at middle probabilities (around 0.5)
+   - Approach zero at extreme values of X
+   - Formula for logit marginal effect: β × p × (1-p)
+   - Formula for probit marginal effect: β × φ(Xβ)
+
+3. **Implications**:
+   - When reporting results, coefficients alone are insufficient
+   - Always calculate and report marginal effects
+   - Consider calculating marginal effects at representative values
+
+## Conclusion
+
+- **LPM** should generally be rejected due to:
+  - Predictions outside [0,1]
+  - Constant marginal effects
+  - Heteroskedasticity issues
+  
+- **Logit** and **Probit** provide:
+  - Bounded predictions
+  - Variable marginal effects
+  - Better fit for binary outcomes
+  
+- **Specialized packages** offer:
+  - Streamlined workflows
+  - Better visualizations
+  - More accurate standard errors
+  - Advanced diagnostic tools

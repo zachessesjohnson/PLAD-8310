@@ -1,0 +1,150 @@
+---
+title: "PLAD8310_08"
+author: "Zach Esses Johnson"
+date: "`r Sys.Date()`"
+output:
+  pdf_document: default
+  word_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+**Interaction Effects in Regression**
+Today we will learn about Marginal Effects with linear regression (OLS) in R Studio using a built-in dataset from political science. We will use the `Prestige` dataset from the `carData` package.
+
+```{r data}
+library(carData)
+library(ggplot2)
+library(marginaleffects)
+data("Prestige")
+head(Prestige)
+```
+
+**Regression Models with Interaction Effects**
+We will examine the interaction between income and education on occupational prestige.
+
+```{r regress}
+reg1 <- lm(prestige ~ income + education, data = Prestige)
+reg2 <- lm(prestige ~ income * education, data = Prestige)
+```
+
+Let's examine the summaries of these models:
+```{r summary}
+summary(reg1)
+summary(reg2)
+```
+
+
+**Understanding Interaction Terms**
+When an interaction term is included in a regression model, the coefficients of income and education represent their effects only when the other interacting variable is at zero. However, since all variables in the model are significant, the effect of income or education depends on the value of the other variable. This means their standalone coefficients do not capture their full impact across all values, making direct interpretation incomplete without considering the interaction.
+
+**Visualizing Marginal Effects**
+To better understand the impact of interactions, we visualize the marginal effects.
+
+```{r marginsplot}
+plot1 <- plot_slopes(model = reg2, variables = "income", condition = "education", rug = TRUE) +
+  theme_light() +
+  xlab("Education Level") +
+  ylab("Effect of Income on Prestige") +
+  geom_hline(yintercept = 0, col="black", linetype=5) 
+plot1
+```
+
+**Predicted Values Plot**
+If one of the interactive terms is continuous, we can categorize it to better visualize predictions.
+
+```{r predictionsplot}
+library(dplyr)
+Prestige <- Prestige %>%
+  mutate(education_group = cut(education, breaks = quantile(education, probs = seq(0,1,0.25), na.rm=TRUE),
+                               include.lowest = TRUE, labels = c("Low", "Medium", "High", "Very High")))
+
+plot2 <- plot_predictions(model = reg2, 
+                          condition = list("income", 
+                                           "education" = c(quantile(Prestige$education, probs = c(0.25, 0.5, 0.75), na.rm=TRUE)))) +
+  theme_light() +
+  xlab("Income") +
+  ylab("Predicted Prestige") +
+  guides(color=guide_legend(title="Education Levels"))
+plot2
+
+```
+
+**Using `ggeffects`**
+Alternative visualizations with `ggeffects`:
+
+```{r ggeffects}
+library(ggeffects)
+gg_df <- ggpredict(reg2, terms = c("income", "education"))
+plot(gg_df, show_ci = TRUE, ci_style = c("ribbon")) +
+  geom_line() +
+  theme_light() +
+  xlab("Income") +
+  ylab("Predicted Prestige")
+```
+
+**Comparisons**
+We can compare predicted values across education levels.
+
+```{r comparisonplot1}
+plot3 <- plot_comparisons(model = reg2, variables = "income", condition = "education") 
+plot3
+```
+
+**Log-Transformed Comparisons**
+For more complex analyses, we can use transformed comparisons.
+
+```{r comparisonsplot2}
+plot4 <- plot_comparisons(model = reg2, variables = "income", condition = "education", comparison = "lnor")
+plot4
+```
+
+**Box Plot Marginal Effects**
+```{r}
+# Get coefficients from the model
+summary_reg2 <- summary(reg2)
+coef_table <- summary_reg2$coefficients
+beta_income <- coef(reg2)["income"]
+beta_interaction <- coef(reg2)["income:education"]
+se_income <- coef_table["income", "Std. Error"]
+se_interaction <- coef_table["income:education", "Std. Error"]
+cov_income_interaction <- vcov(reg2)["income", "income:education"]
+
+# Select education levels (quantiles)
+education_levels <- quantile(Prestige$education, probs = seq(0, 1, 0.2), na.rm = TRUE)
+
+# Create data frame for plotting
+whisker_data <- data.frame(
+  education = education_levels,
+  education_label = paste0("Education: ", round(education_levels, 1))
+)
+
+# Calculate marginal effect at each education level
+whisker_data$estimate <- beta_income + beta_interaction * whisker_data$education
+
+# Calculate standard error of the marginal effect
+# Using the delta method formula: Var(a + b*x) = Var(a) + x²*Var(b) + 2x*Cov(a,b)
+whisker_data$se <- sqrt(se_income^2 + 
+                       (whisker_data$education^2 * se_interaction^2) + 
+                       (2 * whisker_data$education * cov_income_interaction))
+
+# Calculate confidence intervals (95%)
+whisker_data$conf.low <- whisker_data$estimate - 1.96 * whisker_data$se
+whisker_data$conf.high <- whisker_data$estimate + 1.96 * whisker_data$se
+
+# Create whisker/forest plot
+whisker_plot <- ggplot(whisker_data, aes(x = estimate, y = reorder(education_label, education))) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "red") +
+  geom_pointrange(aes(xmin = conf.low, xmax = conf.high), size = 0.8, color = "blue") +
+  theme_light() +
+  labs(x = "Marginal Effect of Income on Prestige",
+       y = "Education Level",
+       title = "Marginal Effect of Income across Education Levels") +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+
+whisker_plot
+```
+

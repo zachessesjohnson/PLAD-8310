@@ -1,0 +1,262 @@
+---
+title: "PLAD8310_5_tidyverse"
+author: "Zach Johnson"
+date: "`r Sys.Date()`"
+output:
+  html_document: default
+  word_document: default
+  pdf_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+#Zach#
+workpath <- "C:/Users/zejpo/OneDrive/Documents/Work/TAing/PLAD 8310 (Spring 2025)/Lecture 4 & 5 & 6"
+
+setwd(workpath)
+```
+
+Today will be the second of three sessions on data wrangling.
+
+The data we will use this week and next come from a project based on the Dutch General Elections of 2021 and 2023, conducted by my predecessor Melle Scholten. Today we will work just with the electoral result data. Next week, we will take that same data and join it with socio-economic data from the Dutch Centraal Bureau voor de Statistiek (Central Bureau for Statistics - CBS). 
+
+First, we will need to load all the libraries we'll make use of this week.
+
+```{r echo=FALSE, warning=FALSE}
+install.packages("tidyverse")
+install.packages("readxl")
+install.packages("peacesciencer")
+install.packages("skimr")
+install.packages("summarytools")
+install.packages("patchwork")
+```
+
+
+```{r libraries, echo=FALSE, warning=FALSE}
+library(tidyverse)
+library(readxl)
+library(peacesciencer)
+library(skimr)
+library(summarytools)
+library(patchwork)
+```
+
+There are a couple of different ways to import data. The first (and most common) is to directly import a file from the same folder as your working directory. Base R allows for different file types, but if you want to import certain types you need an additional package (for example, if you want to import .xlsx you need the ```readxl``` package.)
+
+```{r import_local}
+dutch <- read_xlsx("training.xlsx")
+```
+
+There are several ways to import data into R, depending on the file type and format. The most common method is to read files directly from the working directory, but R also supports importing from external databases, web sources, and APIs. Some file types can be handled using base R functions, while others require additional packages.
+
+**Importing CSV and Text Files**
+CSV (Comma-Separated Values) and text files are among the most commonly used formats. Base R provides functions to import CSV and delimited text files, but the readr package from the tidyverse offers faster and more efficient alternatives. Text files with tab-separated or other delimiters can also be imported using similar functions by specifying the delimiter.
+
+**Importing Excel Files (.xls, .xlsx)**
+Excel files require additional packages, as base R does not support .xlsx files. The readxl package is commonly used for reading Excel files and does not require Java. The openxlsx package is another alternative, which provides both reading and writing capabilities.
+
+**Importing Stata, SPSS, and SAS Files**
+For working with data from other statistical software, R provides several packages. The haven package allows users to import Stata (.dta), SPSS (.sav, .por), and SAS (.sas7bdat) files while preserving value labels and factor structures. The older foreign package also supports these formats but has limited functionality compared to haven.
+
+**Importing JSON and XML Files**
+JSON and XML files are commonly used for web applications and APIs. The jsonlite package allows easy importing and conversion of JSON files into R data frames, while the xml2 package enables reading and processing XML data.
+
+**Importing from APIs and Web Scraping**
+For retrieving data from online sources, the httr package is commonly used for API requests, particularly when dealing with JSON responses. Web scraping can be done using the rvest package, which allows users to extract HTML tables and other content from websites.
+
+**Other File Formats**
+R also supports a variety of other file formats. Serialized R objects (.rds) can be read using base R functions, while MATLAB files (.mat) require the R.matlab package. The rhdf5 package is used for handling HDF5 files, which are often used in scientific computing.
+
+**Importing from Databases**
+The second general way is to download data through a specific R package. Several major international distributors of statistics, such as The World Bank, provide R packages that allow you to download up to date data directly into your environment. There also exist some packages, such as ```peacesciencer```, that automatically allow you to draw from multiple commonly used data sets in a particular subject area. 
+
+```{r import_web}
+# For peacesciencer you can find all options here: https://svmiller.com/peacesciencer/reference/index.html
+peace <- create_stateyears(system = "gw") %>% # Creates a dataframe with all countries and years from 1816-2015.
+  filter(year %in% c(1946:2015)) %>% # Filter in years from 1946-2015
+  
+  add_archigos() %>% # Adds data from the Archigos dataset, which contains information on world political leaders, their tenure, and transitions.
+  
+  add_ccode_to_gw() %>% # Converts country codes to match the Gleditsch and Ward (GW) system, which is commonly used in international relations datasets.
+  
+  add_cow_wars(type = "intra") %>% # Adds war data from the Correlates of War (COW) dataset, specifically focusing on intrastate (civil) wars.
+  
+  add_creg_fractionalization() %>% # Adds a measure of regional fractionalization, which could indicate ethnic, linguistic, or religious diversity within a country or region.
+  
+  add_democracy() %>% # Adds a democracy measure, likely from a dataset such as Polity IV or the V-Dem dataset.
+  
+  add_peace_years() %>% # Calculates the number of years since a country last experienced a war or conflict.
+
+  add_nmc() %>% # Incorporates data from the National Material Capabilities (NMC) dataset, which includes information on a country’s military, economic, and demographic strength.
+
+  add_rugged_terrain() %>% # Adds data on the ruggedness of a country's terrain, which is often used in conflict studies to assess the difficulty of military operations or insurgencies.
+  
+  add_sdp_gdp() #Likely adds a measure of economic performance, such as subnational or sectoral GDP data.
+
+View(peace)
+```
+
+Once you have your dataframe in the environment, your next step should be to check it for any irregularities. There are two things you should do. First, the ```skimr``` package and its ```skim``` command are a great way to get an overview of your data. Some of the things you should look out for with this output are:
+
+ * Are all variables of the correct type, i.e. are all numeric variables numeric? If a numeric variable is indicated as being character, that means at least one observation has been entered incorrectly (or NAs are entered incorrectly: R is finicky with those).
+ 
+ * Are there any obvious outliers or other strange distributions in the data? We should expect to see some outliers by pure chance, but sometimes someone misses a decimal point and you will have to go in and fix that.
+ 
+ * Do you have the correct amount of observations and variables (rows and columns)? Americanists know there are 50 states and DC, as well as a bunch of other territories. If you want to focus on a particular subset and see more than that subset, you know you'll have to trim a bit.
+ 
+ * How many missing observations are there? A large proportion of missing observations signifies that something went wrong at the data gathering stage. At that point you have the choice of doing more data gathering, using multiple imputation (or a similar method), or cutting your losses. 
+
+Let's apply this to one of the dataframes we just used:
+
+```{r skim}
+skim(dutch)
+```
+
+Another good, similar command to ```skim``` is ```dfSummary``` from the ```summarytools``` package.
+
+```{r summary}
+dfSummary(dutch)
+```
+
+The second thing you should do is visualize your most important numeric variables. This will give you a more complete view of the distribution of your data, whether it is normal, bimodal, or some other distribution. It will also help you judge whether outliers are truly problematic or not. A histogram and/or kernel density smoother is a good way to visualize your quantitative data.
+
+```{r visualize}
+histogram1 <- ggplot(dutch, aes(pvv23)) +
+  geom_histogram(binwidth = 0.75)
+histogram2 <- ggplot(dutch, aes(glpvda23)) + 
+  geom_histogram(binwidth = 0.75)
+histogram3 <- ggplot(dutch, aes(vvd23)) + 
+  geom_histogram(binwidth = 0.75)
+histogram4 <- ggplot(dutch, aes(nsc23)) + 
+  geom_histogram(binwidth = 0.75)
+histogram5 <- ggplot(dutch, aes(sgp23)) + 
+  geom_histogram(binwidth = 0.75)
+histogram1 + histogram2 + histogram3 + histogram4 + histogram5
+```
+
+I'll give you some background information on this data to help you evaluate which observations may be problematic. Melle measured the percentage of the vote (as percentage points) of (almost) every party in every municipality for the 2021 and 2023 Dutch General Elections. Each variable (except for "gemeente", which is the name of the municipality) has the same naming convention: first the party's abbreviation, then 21 to signify its 2021 result or 23 for its 2023 result in the same municipality. 
+
+This should tell you a couple of things. First, ```cda23``` is a character variable in our current dataset, whereas it should be numeric. This is a common problem with importing raw data in R, as R is very specific about how we should code missing data. So most likely this is a problem where we need to find how missing data is identified in our dataframe, change it, and recode to numeric.
+
+The second thing you should realize is that percentages can be neither negative, nor greater than 100. So it is pretty much guaranteed that observations in both ```pvv23``` and ```glpvda23``` are wrong. In this case, three observations in the former accidentally had a minus sign put in front of it (very rare), and three observations in the latter accidentally had a missing decimal point. 
+
+**SUPER IMPORTANT**: knowing which values are suspect is a function of *both* your skill in data science (exploring and visualizing the data) *and* your knowledge of the subject matter. So before you start messing around with the data, make sure you know what you're talking about! Here's an example:
+
+Now, let me show you how to clean data using the single most important package in R, ```tidyverse```:
+
+```{r clean}
+dutch_clean <- dutch %>% # Never change your raw data: always create a new dataframe before transforming.
+  mutate( # mutate is the catch all command for changing data in some capacity
+    neg_pvv = ifelse(pvv23 < 0, 1, 0), # ifelse evaluates a statement, then assign TRUE and FALSE values
+    correct_pvv = ifelse(neg_pvv == 1, pvv23*-1, pvv23), # if the observation is negative, multiply by -1
+    pvv23 = correct_pvv, # assign the corrected value to the variable
+    dec_glpvda = ifelse(glpvda23 > 99, 1, 0), # if the observation is greater than 99, assign 1
+    correct_glpvda = ifelse(dec_glpvda == 1, glpvda23*0.1, glpvda23), # if the observation is greater than 99, divide by 10
+    glpvda23 = correct_glpvda, # assign the corrected value to the variable
+    na_cda = ifelse(cda23 == "geen data", NA, cda23), # if the observation is "geen data", assign NA
+    cda23 = na_cda, # assign the corrected value to the variable
+    cda23 = as.numeric(cda23) #as.numeric coerces data into numeric format
+    )
+```
+
+An alternative way of dealing with the missing observations in ```cda23``` is to create a separate vector of the correct values, then parsing this vector into the dataframe as observations:
+
+```{r clean_v2}
+cda_na <- na_if(dutch$cda23, "geen data")
+
+dutch_clean2 <- dutch_clean %>% 
+  mutate(cda23 = cda_na,
+         cda23 = as.numeric(cda23))
+
+# This bit of the code evaluates if the two dataframes are equal:
+all.equal(dutch_clean, dutch_clean2)
+```
+
+Another thing we often need to do when cleaning data is omit particular observations. For example, the US census collects data on non-state territories such as American Samoa, and includes this data in the same datasets that also have the contiguous states.
+
+It is also good practice to delete "working" variables. In other words, I want to omit *columns*. In ```tidyverse``` you do this with ```select```.
+
+```{r omit}
+dutch_clean <- dutch_clean %>% 
+  select(-neg_pvv, -correct_pvv, -dec_glpvda, -correct_glpvda, -na_cda)
+```
+
+There's one more thing I want to show you. Sometimes, dataframes are *not* formatted in a way where every row corresponds to an observation and every column to a unique variable. World Bank WDI data is notorious for this, but so is the Dutch Central Bureau for Statistics (CBS).
+
+```{r immigration data}
+# Because Europeans use commas for decimal points and semicolons as text delimiters, you have to
+# use read_csv2 rather than read_csv. 
+mig <- read_csv2("immigration.csv")
+skim(mig)
+```
+
+In this dataframe, ```RegioS``` is the municipality code, ```Immigratie_1``` is the total number of immigrants in 2022 and ```Nationaliteit``` identifies different kinds of immigrants. But what we really want is to have an observation for every municipality, with different variables for different types of immigration. In data science parlance, what we have to do is change our data structure from "long" to "wide". 
+
+Before we can do that, we need to do some other data cleaning things.
+
+```{r clean_mig}
+mig_clean <- mig %>% 
+  select(
+    gemeente_code = "RegioS",
+    immigration = "Immigratie_1", 
+    origin = "Nationaliteit"
+    ) %>% 
+  mutate(immigration = as.numeric(immigration))
+```
+
+Okay, the command we need to change data from long to wide is the ```pivot_wider``` command. Yes, the inverse is ```pivot_longer```. 
+
+```{r pivot}
+mig_clean <- mig_clean %>% # pivot_wider is the command to change data from long to wide
+  pivot_wider(
+    id_cols = "gemeente_code", # id_cols are the columns that will remain the same
+    names_from = "origin", # names_from are the columns that will be transformed into variables
+    values_from = "immigration" # values_from are the columns that will be transformed into observations
+  ) %>% 
+  select(
+    code = gemeente_code,
+    total_immig = NAT9489,
+    europ_immig = NAT9272,
+    not_europ_immig = NAT9515,
+    union_immig = NAT9275
+  ) %>% 
+  replace_na(list(total_immig = 0,
+                  europ_immig = 0,
+                  not_europ_immig = 0,
+                  union_immig = 0))
+```
+
+Since we will want to normalize by the municipality's population, here are those data:
+
+```{r bevolking}
+people <- read.csv2("bevolking.csv")
+
+people_clean <- people %>% 
+  select(
+    code = "RegioS", 
+    pop = "BevolkingOp1Januari_1",
+    name = "Leeftijd"
+    ) %>% 
+  mutate(pop = as.numeric(pop)) %>% 
+  pivot_wider(
+    id_cols = "code",
+    names_from = "name", 
+    values_from = "pop"
+  ) %>% 
+  select(
+    code = "code",
+    pop = "10000"
+  ) %>% 
+  replace_na(list(pop = 0))
+```
+
+Now, save these files as well for next week's use.
+
+```{r save_mig}
+save(mig_clean, file = "mig.Rdata")
+save(people_clean, file = "bevolking.Rdata")
+```
+

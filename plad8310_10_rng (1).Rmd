@@ -1,0 +1,477 @@
+---
+title: "PLAD8310_10"
+author: "Zach Esses Johnson"
+date: "`r Sys.Date()`"
+output:
+  pdf_document: default
+  word_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r library}
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(purrr)
+```
+
+# Introduction to Random Number Generation
+
+So far, we have used parametric models that require no randomization. But many statistical functions common in applied political science research use randomization as part of the estimation procedure (e.g. bootstrapped standard errors / confidence intervals, Bayesian statistics). Furthermore, understanding how probability distributions (both mass, density, and cumulative density) work matters for getting a feel for things like propensity score matching and GLMs. So we'll go over some examples of all of that in R.
+
+## Why is randomization important in political science?
+
+1. **Causal inference**: Randomized experiments are the gold standard for causal inference
+2. **Sampling**: Random sampling from populations provides unbiased estimates
+3. **Simulation studies**: Testing statistical properties through repeated random draws
+4. **Bootstrapping**: Uncertainty estimation using resampling techniques
+5. **Bayesian methods**: Sampling from posterior distributions
+
+# Basic Random Number Generation in R
+
+R has *many* different types of random distributions to draw from, and you can pre-specify the parameters of those distributions, as well as how many draws you want from that distribution.
+
+## Common Distributions in R
+
+R provides functions for many probability distributions with a common prefix pattern:
+- `r` prefix for random generation (e.g., `rnorm`)
+- `d` prefix for density/mass functions (e.g., `dnorm`)
+- `p` prefix for cumulative distribution functions (e.g., `pnorm`)
+- `q` prefix for quantile functions (e.g., `qnorm`)
+
+Let's explore some common distributions:
+
+```{r random_draws}
+# Normal distribution examples
+rnorm(n=1, mean=0, sd=1)  # Single draw from standard normal
+rnorm(n=10, mean=0, sd=1) # 10 draws from standard normal
+
+# Binomial distribution (discrete)
+rbinom(n=1, size=1, prob=0.5)  # 1 coin flip
+rbinom(n=5, size=1, prob=0.5)  # 5 coin flips
+
+# Uniform distribution
+runif(n=5, min=0, max=1)  # 5 draws from uniform[0,1]
+
+# Poisson distribution (counts)
+rpois(n=10, lambda=3)  # 10 draws from Poisson with mean=3
+```
+
+## Reproducibility: Setting Seeds
+
+One thing to remember about random number generation (RNG) is that it really is random, and that it will generate a new random number every time. If you want to provide replication material for a paper, it has to be replicable. The way we do that in R is by "setting the seed." 
+
+Note that setting the seed is not a global action, and you have to do it for every separate code chunk. There is no one way for picking your seed. Some people always pick the same seed (123, birthday, etc.) others pick based on what time it is when they write the code. You can pick different seeds for different code chunks.
+
+```{r replicable_draws}
+set.seed(999)  # Setting seed for reproducibility
+rnorm(n=10, mean=0, sd=1)
+```
+
+## Visualizing Random Draws
+
+We can store random numbers in the environment like any other R object and visualize their distribution:
+
+```{r store_rng}
+set.seed(999)
+x <- rnorm(n = 1000, mean = 0, sd = 1)
+```
+
+Let's look at the empirical distribution of our sample:
+
+```{r visualize_rng}
+# Summary statistics
+mean(x)
+sd(x)
+median(x)
+quantile(x, probs = c(0.025, 0.25, 0.5, 0.75, 0.975))
+
+# Plot
+ggplot(data.frame(x=x), aes(x=x)) +
+  geom_histogram(aes(y=..density..), bins=30, fill="lightblue", color="black") +
+  geom_density(color="darkblue", lwd=1.2) +
+  stat_function(fun=dnorm, args=list(mean=0, sd=1), color="red", lwd=1.2) +
+  labs(title="Distribution of 1000 draws from N(0,1)",
+       x="Value", y="Density") +
+  theme_minimal()
+```
+
+# Working with Probability Distributions
+
+Besides generating random numbers, R allows us to work with theoretical probability distributions directly. This is essential for hypothesis testing, calculating p-values, and constructing confidence intervals.
+
+## Probability Density/Mass Functions
+
+For continuous random variables, the probability density function (PDF) tells us the relative likelihood of different values. For discrete random variables, we use the probability mass function (PMF).
+
+```{r density_functions}
+# PDF of standard normal at different points
+dnorm(x=0, mean=0, sd=1)   # Maximum density at the mean
+dnorm(x=1, mean=0, sd=1)   # Lower density 1 SD away
+dnorm(x=2, mean=0, sd=1)   # Even lower density 2 SD away
+
+# PMF of binomial: probability of exactly k successes
+dbinom(x=5, size=10, prob=0.5)  # Probability of exactly 5 successes in 10 trials
+```
+
+## Cumulative Distribution Functions
+
+The cumulative distribution function (CDF) gives the probability of observing a value less than or equal to a specified value.
+
+```{r cdf_examples}
+# CDF of standard normal
+pnorm(q=0, mean=0, sd=1)    # Pr(X ≤ 0) = 0.5
+pnorm(q=1.96, mean=0, sd=1) # Pr(X ≤ 1.96) ≈ 0.975
+
+# Upper tail probabilities (p-values)
+1 - pnorm(q=1.96, mean=0, sd=1)  # Pr(X > 1.96)
+```
+
+## Quantile Functions
+
+Quantile functions are the inverse of CDFs. They tell us the value below which a specified probability of the distribution lies:
+
+```{r quantile_functions}
+# Quantiles of standard normal
+qnorm(p=0.5, mean=0, sd=1)    # Median (50th percentile)
+qnorm(p=0.975, mean=0, sd=1)  # 97.5th percentile (≈1.96)
+qnorm(p=0.025, mean=0, sd=1)  # 2.5th percentile (≈-1.96)
+```
+
+## Visual Exploration of Distributions
+
+Let's visualize these functions for the normal distribution:
+
+```{r visualize_distributions}
+# Create a sequence of x values
+x_values <- seq(-4, 4, length.out = 1000)
+
+# Calculate corresponding distribution functions
+df <- data.frame(
+  x = x_values,
+  pdf = dnorm(x_values),
+  cdf = pnorm(x_values)
+)
+
+# Reshape for plotting
+df_long <- tidyr::pivot_longer(df, cols = c("pdf", "cdf"), 
+                               names_to = "function", values_to = "value")
+
+# Reorder the function variable so colors map correctly
+df_long$`function` <- factor(df_long$`function`, levels = c("pdf", "cdf"))
+
+# Plot both functions
+ggplot(df_long, aes(x = x, y = value, color = `function`)) +
+  geom_line(size = 1.2) +
+  scale_color_manual(
+    values = c("blue", "red"),
+    breaks = c("pdf", "cdf"),
+    labels = c("Density (PDF)", "Cumulative (CDF)")
+  ) +
+  labs(
+    title = "Normal Distribution Functions",
+    x = "Value", 
+    y = "Probability/Density",
+    color = "Function"
+  ) +
+  theme_minimal()
+```
+
+# Sampling Techniques
+
+## Sampling from Existing Objects
+
+You can also take samples from existing objects (both vectors and dataframes):
+
+```{r sample}
+set.seed(999)
+
+# Sample from a vector
+sample1 <- sample(x, 10)
+mean(sample1)
+
+sample2 <- sample(x, 50)
+mean(sample2)
+
+sample3 <- sample(x, 200)
+mean(sample3)
+
+# Create a simple data frame
+df <- data.frame(
+  id = 1:100,
+  value = rnorm(100, mean=5, sd=2),
+  group = sample(LETTERS[1:5], 100, replace=TRUE)
+)
+
+# Sample rows from a data frame
+df_sample <- df[sample(nrow(df), 20), ]
+head(df_sample, 3)
+
+# Stratified sampling
+stratified_sample <- df %>%
+  group_by(group) %>%
+  sample_n(3) %>%
+  ungroup()
+
+table(stratified_sample$group)
+```
+
+## Sampling With vs. Without Replacement
+
+Understanding the difference between sampling with and without replacement is crucial:
+
+```{r replacement}
+# Small vector for demonstration
+letters_subset <- LETTERS[1:5]  # A, B, C, D, E
+
+# Without replacement (default) - each element can only be selected once
+set.seed(999)
+sample(letters_subset, 5)  # Complete permutation
+sample(letters_subset, 3)  # Subset without repetition
+
+# With replacement - elements can be selected multiple times
+set.seed(999)
+sample(letters_subset, 10, replace = TRUE)  # Note possible repetitions
+```
+
+# The Central Limit Theorem
+
+The Central Limit Theorem (CLT) is one of the most important theoretical results in statistics. It states that the sampling distribution of the mean of many independent random variables will be approximately normally distributed, regardless of the underlying distribution, if the sample size is sufficiently large.
+
+Let's demonstrate this with a simulation:
+
+```{r clt_simulation}
+# Let's simulate from a very non-normal distribution: exponential
+set.seed(8310)
+
+# Function to generate means of samples from exponential distribution
+simulate_means <- function(n_samples, sample_size, rate=1) {
+  sapply(1:n_samples, function(i) {
+    mean(rexp(sample_size, rate=rate))
+  })
+}
+
+# Generate means with different sample sizes
+means_n5 <- simulate_means(1000, 5)
+means_n10 <- simulate_means(1000, 10)
+means_n30 <- simulate_means(1000, 30)
+means_n100 <- simulate_means(1000, 100)
+
+# Combine into a data frame for plotting
+all_means <- data.frame(
+  mean = c(means_n5, means_n10, means_n30, means_n100),
+  sample_size = factor(rep(c(5, 10, 30, 100), each=1000))
+)
+
+# Plot to show approach to normality
+ggplot(all_means, aes(x=mean)) +
+  geom_histogram(aes(y=..density..), bins=30, fill="lightblue", color="black") +
+  geom_density(color="darkblue", size=1) +
+  facet_wrap(~ sample_size, scales="free") +
+  labs(title="Central Limit Theorem Demonstration",
+       subtitle="Distribution of sample means from exponential distribution",
+       x="Sample Mean", y="Density") +
+  theme_minimal()
+
+# Quantitative assessment of normality
+sapply(list(means_n5, means_n10, means_n30, means_n100), function(x) {
+  shapiro.test(x)$p.value
+})
+```
+
+Note how the distribution of sample means becomes increasingly normal as sample size grows, despite sampling from an exponential distribution.
+
+
+# Next Steps: Bootstrapping
+
+In the next section, we'll cover bootstrapping - a powerful resampling technique for estimating the sampling distribution of statistics without assuming a particular parametric form.
+
+```{r preview_bootstrap, eval=FALSE}
+set.seed(999)
+# Preview of bootstrapping (to be covered in detail)
+median_boot <- replicate(1000, {
+  sample_data <- sample(x, replace=TRUE)
+  median(sample_data)
+})
+
+head(median_boot)
+
+# 95% bootstrap confidence interval for the median
+quantile(median_boot, c(0.025, 0.975))
+```
+
+# Bootstrapping: Theory and Practice
+
+Bootstrapping is a powerful resampling technique for estimating the sampling distribution of statistics when theoretical distributions are unknown or complex. The fundamental idea is simple but profound: treat your sample as a "proxy population" and repeatedly sample from it with replacement.
+
+## Basic Bootstrapping Procedure
+
+1. Draw a random sample with replacement from your original dataset (same size as original)
+2. Calculate the statistic of interest on this bootstrap sample
+3. Repeat steps 1-2 many times (typically 1000+ iterations)
+4. Use the distribution of bootstrap statistics to estimate standard errors and confidence intervals
+
+Let's start with a simple example - bootstrapping the median:
+
+```{r bootstrap_median}
+set.seed(999) 
+# Our original data
+x <- rnorm(n = 500, mean = 0, sd = 1)
+
+# Bootstrap the median 1000 times
+n_boot <- 1000
+medians <- numeric(n_boot)  # Initialize vector to store results
+
+for (i in 1:n_boot) {
+  # Sample with replacement from original data
+  boot_sample <- sample(x, size = length(x), replace = TRUE)
+  # Calculate median on bootstrap sample
+  medians[i] <- median(boot_sample)
+} 
+
+# Calculate bootstrap standard error
+bootstrap_se <- sd(medians)
+cat("Bootstrap SE of median:", bootstrap_se, "\n")
+
+# Calculate bootstrap confidence interval
+ci <- quantile(medians, c(0.025, 0.975)) 
+cat("95% bootstrap CI for median: [", ci[1], ",", ci[2], "]\n")
+
+# Visualize the bootstrap distribution
+hist(medians, breaks=30, col="skyblue", border="white",
+     main="Bootstrap Distribution of the Median",
+     xlab="Median Value")
+abline(v=median(x), col="red", lwd=2)
+abline(v=ci, col="darkblue", lwd=2, lty=2)
+legend("topright", legend=c("Original Median", "95% CI"),
+       col=c("red", "darkblue"), lwd=2, lty=c(1,2))
+```
+
+## Bootstrapping in Practice
+
+The above approach using a for-loop works fine for simple cases, but R provides more efficient ways to bootstrap. The `boot` package is particularly useful:
+
+```{r bootstrap_with_package}
+library(boot)
+
+# Define function to compute the statistic of interest
+# (first argument must be the data, second is the indices)
+median_function <- function(data, indices) {
+  return(median(data[indices]))
+}
+
+# Perform bootstrap with boot package
+set.seed(999)
+boot_results <- boot(data=x, statistic=median_function, R=1000)
+
+# Examine results
+print(boot_results)
+
+# Get bootstrap confidence interval
+boot_ci <- boot.ci(boot_results, type="perc")
+print(boot_ci)
+
+# Plot the bootstrap distribution
+plot(boot_results)
+```
+
+## Bootstrapping for Regression Models
+
+Bootstrapping is particularly valuable for complex models where theoretical standard errors may be unreliable. Let's simulate some data and bootstrap a regression model:
+
+```{r bootstrap_regression}
+set.seed(999)
+
+# Generate some data
+n <- 200
+x1 <- rnorm(n)
+x2 <- rnorm(n)
+e <- rnorm(n, 0, 2)  # Error term with higher variance
+y <- 3 + 2*x1 + 1.5*x2 + 0.5*x1*x2 + e  # True model has interaction
+
+# Create data frame
+reg_data <- data.frame(y=y, x1=x1, x2=x2)
+
+# Estimate misspecified model (without interaction)
+model <- lm(y ~ x1 + x2, data=reg_data)
+summary(model)
+
+# Function to bootstrap regression coefficients
+boot_reg <- function(data, indices) {
+  # Resample data with replacement
+  d <- data[indices,]
+  # Fit model
+  fit <- lm(y ~ x1 + x2, data=d)
+  # Return coefficients
+  return(coef(fit))
+}
+
+# Run bootstrap
+set.seed(999)
+boot_reg_results <- boot(data=reg_data, statistic=boot_reg, R=1000)
+
+# Compare traditional SEs with bootstrap SEs
+coef_table <- data.frame(
+  Coefficient = names(coef(model)),
+  Estimate = coef(model),
+  Model_SE = summary(model)$coefficients[,2],
+  Bootstrap_SE = apply(boot_reg_results$t, 2, sd)
+)
+print(coef_table)
+```
+
+As we can see, the bootstrap standard errors are larger than the model-based ones in this case, suggesting that the model's standard errors might be underestimated due to the misspecification.
+
+## Case Resampling vs. Residual Resampling
+
+There are two main approaches to bootstrapping regression models:
+
+1. **Case resampling**: Resample entire observations (rows) with replacement
+2. **Residual resampling**: Resample only residuals, keeping predictor values fixed
+
+Each has advantages in different contexts:
+
+```{r residual_bootstrap}
+# Residual bootstrap for regression
+residual_boot <- function(model) {
+  # Original data and fitted values
+  data <- model$model
+  y_col <- names(data)[1]
+  fitted_values <- fitted(model)
+  residuals <- residuals(model)
+  
+  # Function to bootstrap
+  boot_fn <- function(residuals, indices) {
+    # Resample residuals
+    boot_residuals <- residuals[indices]
+    # Create new response values
+    data[[y_col]] <- fitted_values + boot_residuals
+    # Refit model
+    boot_model <- lm(formula(model), data=data)
+    # Return coefficients
+    return(coef(boot_model))
+  }
+  
+  # Perform bootstrap
+  boot(residuals, boot_fn, R=1000)
+}
+
+# Run residual bootstrap
+set.seed(999)
+res_boot_results <- residual_boot(model)
+
+# Compare standard errors
+res_coef_table <- data.frame(
+  Coefficient = names(coef(model)),
+  Estimate = coef(model),
+  Model_SE = summary(model)$coefficients[,2],
+  Case_Bootstrap_SE = apply(boot_reg_results$t, 2, sd),
+  Res_Bootstrap_SE = apply(res_boot_results$t, 2, sd)
+)
+print(res_coef_table)
+```
+

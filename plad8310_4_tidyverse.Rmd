@@ -1,0 +1,449 @@
+---
+title: "PLAD8310_5_tidyverse"
+author: "Zach Johnson"
+date: "`r Sys.Date()`"
+output:
+  html_document: default
+  word_document: default
+  pdf_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+#Zach#
+workpath <- "C:/Users/zejpo/OneDrive/Documents/Work/TAing/PLAD 8310 (Spring 2025)/Lecture 4 & 5 & 6"
+setwd(workpath)
+```
+
+Today will be the first of three sessions on data wrangling with ```tidyverse```. Data wrangling refers to the importing, cleaning, transforming, and joining of data frames. When you are working with real world data that will be approximately 80% of your workload on any given research project. Today the focus will be on importing and cleaning.
+
+
+Now, we are going to work with a fun dataset on penguins in Antarctica. The data is from the ```palmerpenguins``` package. If you do not have the package installed, you can install it by running the following code:
+
+```{r}
+install.packages("palmerpenguins")
+library(palmerpenguins)
+```
+
+Load Some Necessary Libraries
+```{r}
+library(tidyverse)
+library(dplyr)
+```
+
+
+Once the packages are loaded, we can access the dataset.
+
+```{r}
+data <- penguins
+```
+
+To make sure the data was loaded correctly, we can use the ```head()``` function to look at the first few rows of the dataset.
+
+```{r}
+head(data)
+```
+
+Please take a moment to actually view the data:
+
+```{r}
+View(data)
+```
+
+Another way to examine the data is to use "glimpse()", which provides a concise summary of the data.
+
+```{r}
+glimpse(data)
+```
+
+The ```glimpse()``` function provides a lot of information about the data. It tells us that there are 344 observations and 8 variables. It also tells us the type of each variable and the first few observations of each variable.
+
+We can get even more detail through the "summary()" function:
+```{r}
+summary(data)
+```
+
+The ```summary()``` function provides a summary of the data. It tells us the minimum, 1st quartile, median, mean, 3rd quartile, and maximum of each variable.
+
+Another important investigation to make is to look at the data type of each variable. We can do this by using the ```str()``` function.
+
+```{r}
+str(data)
+```
+
+You can get an even clearer look using "sapply()":
+```{r}
+sapply(data, class)
+```
+
+
+Here is a summary of all data types:
+
+**Numeric**: Stores both integers and decimals. For example, the variable "bill_length_mm" is numeric. Used for continuous variables.
+
+Example:
+```{r}
+num_var <- c(3.5, 10.2, 42.8)
+class(num_var) 
+```
+
+
+**Integer**: Stores only integers. For example, the variable "bill_depth_mm" is an integer. Used for discrete variables.
+```{r}
+int_var <- c(1L, 2L, 100L)
+class(int_var)  
+```
+
+
+**Double**: Stores decimal numbers. For example, the variable "flipper_length_mm" is a double. Used for continuous variables.
+```{r}
+double_var <- 4.56789
+typeof(double_var)  
+```
+
+
+**Character**: Stores text data. For example, the variable "species" is a character. Used for categorical variables.
+```{r}
+char_var <- c("Apple", "Banana", "Cherry")
+class(char_var) 
+```
+
+
+**Logical**: Stores TRUE or FALSE values. For example, the variable "island" is a logical. Used for binary variables.
+```{r}
+log_var <- c(TRUE, FALSE, TRUE)
+class(log_var)
+```
+
+**Factor**: Stores categorical data.
+```{r}
+factor_var <- factor(c("small", "medium", "large"))
+class(factor_var)  
+levels(factor_var)  
+```
+
+You can also have ordered factors:
+```{r}
+ordered_factor <- factor(c("low", "medium", "high"), ordered = TRUE, levels = c("low", "medium", "high"))
+class(ordered_factor)  
+```
+
+
+**Date**: Stores dates.
+```{r}
+date_var <- as.Date("2025-01-01")
+class(date_var)
+```
+
+**Time**: Stores time.
+```{r}
+time_var <- as.POSIXct("2025-01-01 12:00:00")
+class(time_var)
+```
+
+**Complex**: Stores complex numbers.
+```{r}
+complex_var <- 3 + 2i
+class(complex_var)
+```
+
+**raw**: Stores raw data.
+```{r}
+raw_var <- charToRaw("Hello")
+class(raw_var)
+```
+
+
+
+
+##DATA STRUCTURES##
+
+**Vector**: Stores a collection of elements of the same type.
+```{r}
+vector_var <- c(1, 2, 3, 4, 5)
+class(vector_var)
+```
+
+
+**List**: Stores a collection of elements of different types.
+```{r}
+list_var <- list(1, "a", TRUE)
+class(list_var)
+```
+
+
+**Matrix**: Stores a collection of elements of the same type in two dimensions.
+```{r}
+matrix_var <- matrix(1:6, nrow = 2, ncol = 3)
+class(matrix_var)
+```
+
+
+**Data Frame**: Stores a collection of elements of different types in two dimensions.
+```{r}
+data_frame_var <- data.frame(a = 1:3, b = c("a", "b", "c"))
+class(data_frame_var)
+```
+
+
+**Tibble**: A modern version of a data frame.
+```{r}
+tibble_var <- tibble(a = 1:3, b = c("a", "b", "c"))
+class(tibble_var)
+```
+
+
+
+**Checking and Converting Data Types**
+You can also check the data type of a variable using the ```typeof()``` function.
+```{r}
+typeof(data$species)
+typeof(data$bill_length_mm)
+typeof(data$bill_depth_mm)
+```
+
+
+You can also convert the data type of a variable using the ```as.()``` function.
+```{r}
+data$species_factor <- as.factor(data$species)
+class(data$species_factor)
+```
+
+
+
+**Checking for Missing Values**
+
+Now that we have a good idea of what the data looks like, we can start cleaning it. The first step in cleaning the data is to check for missing values. We can do this by using the ```is.na()``` function.
+
+```{r}
+sum(is.na(data))  # Total missing values in the dataset
+```
+
+The ```is.na()``` function returns a logical vector indicating whether each element is missing or not. The ```sum()``` function then sums up the logical vector to give us the total number of missing values in the dataset.
+
+```{r}
+colSums(is.na(data))  # Count missing values per column
+```
+
+The ```colSums()``` function returns the sum of missing values for each column in the dataset.
+
+We can also do the same thing with rows:
+```{r}
+data %>% filter(is.na(bill_length_mm) | is.na(sex))
+```
+
+The ```filter()``` function here is used to filter rows based on a condition. In this case, we are filtering rows where either the "bill_length_mm" or by "sex".
+
+Another way of looking at missing data is to visualize it. Download the package below and run it:
+```{r}
+install.packages("naniar")
+library(naniar)
+```
+
+```{r}
+gg_miss_var(data)  # Bar plot showing % missing per column
+vis_miss(data)  # Heatmap of missing values
+```
+
+
+**Removing Missing Values**
+Now, there are many situations where you want to remove missing data. At best, you want your data to be as complete as possible for things like graphs and charts. At worst, you want to remove missing data to avoid biasing or even avoiding obstacles to conducting certain methods.
+
+One way to clear NAs is to use "drop_na()":
+```{r}
+data_cleaned <- data %>% drop_na()
+```
+
+You can verify this:
+```{r}
+sum(is.na(data_cleaned))  # Should return 0
+```
+We can also use the ```complete.cases()``` function to remove rows with missing values.
+```{r}
+data_with_cc <- data[complete.cases(data), ]
+```
+
+
+Another option is to just drop a troublesome column. In this case, "sex":
+```{r}
+data_remove_col <- data %>% select(-sex)  # Remove 'sex' column
+```
+
+You can also remove rows with missing values in a specific column:
+```{r}
+data_remove_row <- data %>% filter(!is.na(bill_length_mm))
+```
+
+
+**Imputing Missing Values**
+Another option is to impute missing values. This means to fill in the missing values with a value. One common way to do this is to fill in the missing values with the mean of the column.
+
+```{r}
+data_imputed_mean <- data %>%
+  mutate(bill_length_mm = ifelse(is.na(bill_length_mm), mean(bill_length_mm, na.rm = TRUE), bill_length_mm))
+```
+
+Verify this worked:
+```{r}
+sum(is.na(data_imputed_mean$bill_length_mm))  # Should be 0
+```
+
+
+Another option is to use the median, which is ideal for skewed data:
+```{r}
+data_imputed_median <- data %>%
+  mutate(bill_length_mm = ifelse(is.na(bill_length_mm), median(bill_length_mm, na.rm = TRUE), bill_length_mm))
+```
+
+You can also use the mode:
+```{r}
+mode_sex <- names(sort(table(data$sex), decreasing = TRUE))[1]  # Get mode
+data_imputed_mode <- data %>%
+  mutate(sex = ifelse(is.na(sex), mode_sex, sex))
+```
+
+
+
+**Computational Imputation**
+You can automate missing value handling for all numeric columns:
+```{r}
+data_imputed_col_wise <- data %>%
+  mutate(across(where(is.numeric), ~ ifelse(is.na(.), mean(., na.rm = TRUE), .)))
+```
+
+
+You can also use the K-nearest neighbors (KNN) algorithm to impute missing values. This is a more advanced method that uses the values of the nearest neighbors to fill in the missing values.
+
+```{r}
+install.packages("VIM")
+library(VIM)
+```
+
+```{r}
+data_imputed_knn <- kNN(data, k = 5)
+```
+
+
+**MICE**
+Arguably the most advanced method is to use multiple imputation. This is a method that generates multiple imputed datasets and then combines them to get a more accurate estimate of the missing values.
+
+```{r}
+install.packages("mice")
+library(mice)
+```
+
+Track the missing values:
+```{r}
+colSums(is.na(data))  # Count missing values per column
+```
+
+```{r}
+imputed_data <- mice(data, method = "pmm", m = 5)
+```
+
+Use MICE when:
+- Data has multiple missing values across several columns.
+- You want to preserve relationships between variables.
+- Simple mean/median imputation may introduce bias.
+- You're performing regression or machine learning analysis.
+
+Avoid MICE when:
+- The dataset is too small (MICE works best with larger datasets).
+- Data is missing completely at random (MCAR) and can be safely removed.
+
+
+
+
+**Advanced Data Cleaning**
+We'll now by altering data types for further analysis.
+
+```{r}
+sapply(data, class)  # Check data types before conversion
+```
+
+```{r}
+# Correctly change data types
+data_cleaned <- data %>%
+  mutate(
+    species = as.factor(species),  # Convert species to factor (categorical)
+    island = as.factor(island),    # Convert island to factor (categorical)
+    sex = as.character(sex),       # Convert sex to character (for demonstration)
+    year = as.character(year),     # Convert year to character (if treating as a label)
+    body_mass_g = as.numeric(body_mass_g)  # Ensure numeric format remains numeric
+  )
+```
+
+```{r}
+sapply(data_cleaned, class)
+```
+
+**Standardizing Column Names**
+Another important step in data cleaning is to standardize column names. This makes it easier to work with the data and avoids confusion.
+```{r}
+colnames(data_cleaned) <- tolower(gsub(" ", "_", colnames(data_cleaned)))
+```
+
+```{r}
+data_cleaned
+```
+
+**Renaming Columns**
+You can also rename columns using the ```rename()``` function.
+```{r}
+data_renamed <- data_cleaned %>%
+  rename(
+    bill_length = bill_length_mm,
+    bill_depth = bill_depth_mm,
+    flipper_length = flipper_length_mm
+  )
+```
+
+
+**Detecting Duplicates**
+Another important step in data cleaning is to detect and remove duplicates. Duplicates can bias your analysis and lead to incorrect results.
+```{r}
+sum(duplicated(data_cleaned))  # Count duplicate rows
+```
+
+```{r}
+data_cleaned <- data_cleaned %>% distinct()
+data_cleaned
+```
+
+**Detecting Outliers**
+We will go over this in more detail next class, but here is a quick intro to detecting and removing outliers.
+```{r}
+boxplot(data_cleaned$body_mass_g, main="Boxplot of Body Mass", horizontal=TRUE)
+```
+
+```{r}
+Q1 <- quantile(data_cleaned$body_mass_g, 0.25, na.rm = TRUE)  # 1st Quartile (25%)
+Q3 <- quantile(data_cleaned$body_mass_g, 0.75, na.rm = TRUE)  # 3rd Quartile (75%)
+IQR <- Q3 - Q1  # Interquartile Range
+
+# Filter out extreme values
+data_cleaned <- data_cleaned %>%
+  filter(body_mass_g > (Q1 - 1.5 * IQR) & body_mass_g < (Q3 + 1.5 * IQR))
+```
+
+
+**Clean Data Pipeline**
+We can combine multiple data cleaning steps into a single pipeline using the ```%>%``` operator.
+```{r}
+data_cleaned <- penguins %>%
+  drop_na() %>%  # Remove missing values
+  mutate(
+    species = as.factor(species),
+    island = as.factor(island),
+    sex = as.factor(sex)
+  ) %>%
+  distinct() %>%  # Remove duplicates
+  filter(
+    body_mass_g > (quantile(body_mass_g, 0.25, na.rm = TRUE) - 1.5 * IQR(body_mass_g, na.rm = TRUE)) &
+    body_mass_g < (quantile(body_mass_g, 0.75, na.rm = TRUE) + 1.5 * IQR(body_mass_g, na.rm = TRUE))
+  )  # Remove outliers
+```
+

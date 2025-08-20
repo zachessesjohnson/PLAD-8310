@@ -1,0 +1,170 @@
+---
+title: "PLAD8310_09"
+author: "Zachary Esses Johnson"
+date: "`r Sys.Date()`"
+output:
+  pdf_document: default
+  word_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r library}
+library(tidyverse)
+library(easystats)
+library(estimatr)
+library(olsrr)
+library(ggplot2)
+library(statmod)
+library(robust)
+library(rsm)
+library(clubSandwich)
+library(ggplot2)
+library(gridExtra)
+```
+
+```{r}
+workpath <- "C:/Users/zejpo/OneDrive/Documents/Work/TAing/PLAD 8310 (Spring 2025)/Lecture 7 & 8 & 9"
+
+setwd(workpath)
+```
+
+As you will have learned from Kirill, a lot can go wrong with OLS. How do we know whether that is the case when we run these models in R? And what should we do if there are problems? Let's see!
+
+We will be using a project which investigates displacement during the Colombian Civil War and support for the 2016 Peace Referendum. The observations are based on municipalities (i.e., Medellin, Bogota, etc.). 
+
+```{r data}
+load("colombia.Rdata")
+```
+
+```{r regress}
+reg <- lm(perc_yes ~ # Percent of municipality which supported the 2016 Peace Referendum with FARC
+            refugees_net_norm + # Net refugees normalized
+            farc_attacks + # count of FARC attacks
+            farc_homicides + # count of FARC homicides
+            santos, # Support for President Santos 
+           data = data_final)
+summary(reg)
+```
+
+**Normality Tests**
+
+The `check_normality` function provides tools to assess whether the residuals from your statistical model follow a normal distribution, which as you recall is a critical assumption for OLS.
+
+## Visual Diagnostics:
+   - Q-Q plots: Compare the distribution of residuals against theoretical normal distribution
+   - Histogram/Density plots: Show the shape of the residual distribution
+
+## The printed test will likely reject normal distribution, but we cannot rely on this. Instead, look to the charts and make your own assessment. But why is this the case? The package documentation mentions an important statistical reality: with large sample sizes, formal normality tests become overly sensitive and will detect even minor, practically insignificant deviations from normality. This is why the documentation recommends focusing on visual assessment.
+
+This package represents the important practice of model validation, which should be emphasized as a standard part of any statistical analysis workflow.
+
+```{r check_normality}
+check_model(reg, check="qq", detrend=FALSE)
+check_model(reg, check="normality")
+check_normality(reg)
+```
+
+In this case, I'm fairly confident based on the normality of residuals plot that I'm OK with this model. As predicted, the test comes back significant, but the plots both look fine and largely follow the outlines that show the normal distribution. What do I mean by this? The histogram of residuals show density around mean 0 and do not skew.
+
+**Linearity**
+
+The next thing I want to check for is linearity. We do this with two plots, one comparing predicted values with residuals (which should be independent if OLS assumptions hold), and one comparing predictions with observed data (which should resemble one another if we've modeled appropriately).
+
+Why is linearity something to check?
+
+```{r check_linearity}
+check_model(reg, check="linearity")
+check_predictions(reg)
+```
+
+Again, I'm fairly confident based on these plots that I'm safe with this model. There is some noise in the plot, but nothing that you can't chalk up to random noise. There are no obvious patterns going on here. Please note, when looking at these plots, we are not demanding perfection. As most cases in methods, we as statisticians have to make judgment calls about how to interpret and apply the often imperfect results that we receive.
+
+**Heteroskedasticity**
+
+Now, we move on to the assumption of heteroskedasticity. We do this with a plot and a test. The plot compares predicted values with the square root of residuals (again, should be independent), while the test returns a p-value for the Breusch-Pagan test.  
+
+```{r check_heteroskedasticity}
+check_model(reg, check="homogeneity")
+check_heteroskedasticity(reg)
+```
+
+Again, the plot seems purely random, and in this case the B-P test backs us up on it. 
+
+**Outliers and Leverage**
+
+Next we want to worry about outliers. However, our discussion of outliers would be incomplete without also considering leverage. Can anyone remind me what leverage is and why this concept is so relevant to outliers?
+
+```{r check_outliers}
+check_model(reg, check="outliers")
+check_outliers(reg)
+```
+
+This is actually a case where I would be more cautious than what the test implies. Yes, we find no evidence for outliers, but we do have several observations with high leverage. Remember: the model minimizes squared residuals. In doing so, it enforces fit, especially of observations with high leverage. Even if your test comes back green, high-leverage observations could be a problem! Here, I would test robustness by taking 1053 and whatever observation is way out on the right, dropping them, and seeing if all variables remain significant. Another package, ```olsrr``` will make checking high-leverage observations easier.
+
+```{r visualize_leverage}
+ols_plot_resid_lev(reg)
+```
+
+Let's take out 816 and 1054 and see what this does to our model.
+
+```{r outlier_reg}
+data_no_outliers <- data_final %>% 
+  filter(!(codmpio %in% c("54810", "81736")))
+
+reg_no_outliers <- lm(perc_yes ~ refugees_net_norm + 
+                      farc_attacks + farc_homicides + santos, 
+                      data = data_no_outliers)
+summary(reg_no_outliers)
+
+check_model(reg_no_outliers, check="outliers")
+check_outliers(reg_no_outliers)
+ols_plot_resid_lev(reg_no_outliers)
+```
+
+We could keep doing this a while longer, deleting high-leverage observations as we go. But take care not to lose track of what you're doing here conceptually. You want to know whether your model accurately describes *all* your observations. You lose that if a single (or a few) observations dominate your model. But if you keep deleting observations that fit your model, eventually it's going to fall apart.
+
+Another way to do the above is by checking directly for dfbeta values. No package is required for that:
+```{r dfbeta}
+dfbetas_vals <- data.frame(dfbetas(reg))
+
+dfb_plot <- ggplot(dfbetas_vals) +
+                geom_point(aes(x = 1:nrow(dfbetas_vals), y = dfbetas_vals$refugees_net_norm)) +
+                geom_segment(aes(x = 1:nrow(dfbetas_vals), xend = 1:nrow(dfbetas_vals), 
+                                 y = 0, yend = dfbetas_vals$refugees_net_norm),
+                            color = 'cornflowerblue') +
+                geom_hline(yintercept = c(2, -2) / sqrt(nrow(dfbetas_vals)), color = 'salmon') +
+                labs(x = 'Observation index', y = 'DFBETAS',
+                  title = paste0('DFBETAS values for coefficient of ', colnames(dfbetas_vals)[2]),
+                    subtitle = 'Thresholds are at \u00B1(2\u00F7\u221An)') +
+                geom_text(aes(x = 1:nrow(dfbetas_vals), 
+                              y = ifelse(dfbetas_vals$refugees_net_norm > 0, 
+                                         dfbetas_vals$refugees_net_norm + .05, 
+                                         dfbetas_vals$refugees_net_norm - .05),
+                              label = ifelse(abs(dfbetas_vals$refugees_net_norm) > (2/sqrt(nrow(dfbetas_vals))),
+                                            paste0(round(dfbetas_vals$refugees_net_norm, digits = 2), 
+                                                   ' (', 1:nrow(dfbetas_vals), ')'), '')))
+dfb_plot
+```
+
+We get slightly different results here. Observation numbers 601, 91, 700, 350 and 360 are the most problematic observations by dfbetas (with absolute values above |0.3|), so we should verify robustness to their exclusion:
+```{r outliers2}
+data_no_outliers <- data_final %>% 
+  filter(!(codmpio %in% c("5652", "18205", "18785", "27745", "50325")))
+
+reg_no_outliers <- lm(perc_yes ~ refugees_net_norm + 
+                      farc_attacks + farc_homicides +  santos, 
+                      data = data_no_outliers)
+summary(reg_no_outliers)
+```
+
+Lastly (and probably least importantly - why?) we want to check for variance inflation due to highly correlated predictors. There is a test for this, but the graphical representation shows critical values, so there's little need for it.
+
+```{r check_vif}
+check_model(reg, check="vif")
+```
+
+We find no evidence of VIF, which is no surprise since the model has fairly few predictors. Why would more predictors be at a greater risk of multicollinearity?

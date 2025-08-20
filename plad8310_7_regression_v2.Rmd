@@ -1,0 +1,261 @@
+---
+title: "PLAD8310_06"
+author: "Zach Johnson"
+date: "`r Sys.Date()`"
+output:
+  pdf_document: default
+  word_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+#Zach#
+workpath <- "C:/Users/zejpo/OneDrive/Documents/Work/TAing/PLAD 8310 (Spring 2025)/Lecture 7 & 8 & 9"
+
+setwd(workpath)
+```
+
+```{r libraries}
+library(tidyverse)
+library(stargazer)
+library(car)
+?stargazer
+```
+
+# Introduction to Linear Regression with Swiss Data
+
+Today we'll explore how socioeconomic factors are correlated with fertility rates in 1888 Switzerland. This historical dataset is good for learning regression analysis because:
+- It's simple (only 6 variables)
+- The relationships are intuitive
+- It's built into R (no data loading required)
+- It demonstrates real social science relationships
+
+
+Notably, Switzerland was entering a period known as the demographic transition; i.e., its fertility was beginning to fall from the high level typical of underdeveloped countries. The data collected are for 47 French-speaking “provinces” at about 1888.
+
+The Data
+```{r data_exploration}
+# Load and examine the data
+data("swiss")
+head(swiss)
+
+# Variable descriptions
+# Note that ALL are scaled from 1-100
+# Fertility: Standardized fertility measure
+# Agriculture: % of males involved in agriculture
+# Examination: % draftees receiving highest mark on army physical examination
+# Education: % education beyond primary school
+# Catholic: % Catholic (as opposed to Protestant)
+# Infant.Mortality: Live births who live less than 1 year
+
+# Basic summary statistics
+summary(swiss)
+
+# Create correlation plot
+hist(swiss$Fertility)
+```
+
+Simple Linear Regression
+
+Let's start with the relationship between education and fertility:
+```{r simple_regression}
+# Simple regression
+reg1 <- lm(Fertility ~ Education, data = swiss)
+summary(reg1)
+
+# Visualize the relationship
+ggplot(swiss, aes(x = Education, y = Fertility)) +
+  geom_point() +
+  geom_smooth(method = "lm") +
+  theme_minimal() +
+  labs(title = "Education vs Fertility",
+       x = "% Education Beyond Primary School",
+       y = "Standardized Fertility Measure")
+```
+The coefficient for Education in this regression is -0.8624, which represents the estimated change in the Fertility rate for each additional unit increase in Education. Specifically:
+
+Interpretation: For every one-unit increase in Education, the Fertility rate decreases by 0.8624 units, on average, holding everything else constant.
+
+Statistical significance: The p-value (3.66e-07) is extremely small, meaning the relationship between Education and Fertility is statistically significant at any conventional significance level (e.g., 0.01, 0.05).
+
+Direction: Since the coefficient is negative, higher education levels are associated with lower fertility rates.
+
+Strength of relationship: The t-value (-5.954) indicates a strong negative association between Education and Fertility.
+
+
+
+
+
+Multiple Regression
+
+Now let's add more variables to better explain fertility rates:
+```{r multiple_regression, warning = FALSE}
+# Multiple regression
+reg2 <- lm(Fertility ~ Education + Agriculture, data = swiss)
+reg3 <- lm(Fertility ~ Education + Agriculture + Catholic, data = swiss)
+reg4 <- lm(Fertility ~ Education + Agriculture + Catholic + Infant.Mortality, data = swiss)
+
+# Compare models
+stargazer(reg1, reg2, reg3, reg4,
+          type = "text",
+          title = "Regression Results",
+          dep.var.labels = "Fertility",
+          covariate.labels = c("Education", "Agriculture", 
+                              "Catholic", "Infant Mortality", 
+                              "Constant"))
+```
+
+Confidence Intervals
+```{r}
+# Compute 95% confidence intervals for each model
+ci_reg1 <- confint(reg1)
+ci_reg2 <- confint(reg2)
+ci_reg3 <- confint(reg3)
+ci_reg4 <- confint(reg4)
+
+# Display confidence intervals
+list("Model 1" = ci_reg1, 
+     "Model 2" = ci_reg2, 
+     "Model 3" = ci_reg3, 
+     "Model 4" = ci_reg4)
+```
+
+A 95% confidence interval for a parameter is an interval constructed from a random sample, such that if we were to repeatedly draw new samples and compute the confidence interval each time, the proportion of intervals that contain the true parameter would be 95%.
+
+
+Understanding Model Components
+```{r}
+# Save full model summary
+reg_summary <- summary(reg4)
+reg_summary
+```
+
+```{r}
+# Extract individual components
+coefficients <- coef(reg4)                     # Just coefficients
+std_errors <- reg_summary$coefficients[,2]     # Standard errors
+t_values <- reg_summary$coefficients[,3]       # t-statistics
+p_values <- reg_summary$coefficients[,4]       # p-values
+residuals <- residuals(reg4)                   # Residuals
+fitted_values <- fitted(reg4)                  # Fitted values
+r_squared <- reg_summary$r.squared            # R-squared
+adj_r_squared <- reg_summary$adj.r.squared    # Adjusted R-squared
+f_statistic <- reg_summary$fstatistic         # F-statistic
+```
+
+```{r}
+# Create data frame of results
+results_df <- data.frame(
+  Variable = names(coefficients),
+  Coefficient = coefficients,
+  SE = std_errors,
+  t_value = t_values,
+  p_value = p_values
+)
+
+# View results
+print(results_df)
+print("Model Fit Statistics:")
+cat("R-squared:", round(r_squared, 4), "\n")
+cat("Adjusted R-squared:", round(adj_r_squared, 4), "\n")
+cat("F-statistic:", round(f_statistic[1], 2), 
+    "on", f_statistic[2], "and", f_statistic[3], "DF\n")
+```
+
+```{r}
+# Look at first few residuals
+print("First few residuals:")
+head(residuals)
+
+# Look at first few fitted values
+print("First few fitted values:")
+head(fitted_values)
+```
+
+
+Categorical Predictors
+```{r}
+# Create categorical variable for Catholic majority
+swiss$religion_cat <- factor(ifelse(swiss$Catholic > 50, "Catholic", "Protestant"))
+
+# Regression with categorical predictor
+reg_cat <- lm(Fertility ~ Education + Agriculture + religion_cat, data = swiss)
+summary(reg_cat)
+
+# Show effects of categorical variables
+swiss %>%
+  group_by(religion_cat) %>%
+  summarise(mean_fertility = mean(Fertility), 
+            mean_education = mean(Education))
+```
+
+Polynomial Terms
+```{r}
+# Create quadratic term for education
+swiss$Education_sq <- swiss$Education^2
+
+# Polynomial regression
+reg_poly <- lm(Fertility ~ Education + Education_sq + Agriculture, data = swiss)
+summary(reg_poly)
+```
+
+
+
+Standardized Regression
+```{r}
+# Standardize all numeric variables
+swiss_std <- swiss %>%
+  mutate(across(where(is.numeric), scale))
+
+# Standardized regression
+reg_std <- lm(Fertility ~ Education + Agriculture + Catholic + Infant.Mortality, 
+              data = swiss_std)
+summary(reg_std)
+
+# Compare standardized coefficients to understand relative importance
+std_coefs <- coef(reg_std)[-1]  # Remove intercept
+print("Standardized Coefficients (Variable Importance):")
+print(sort(abs(std_coefs), decreasing = TRUE))
+```
+
+
+Regional Regression Analysis
+```{r}
+# Create regional variable (arbitrary division for demonstration)
+swiss$region <- ifelse(swiss$Agriculture > median(swiss$Agriculture), "Rural", "Urban")
+
+# Run separate regressions by region
+rural_reg <- lm(Fertility ~ Education + Catholic + Infant.Mortality, 
+                data = subset(swiss, region == "Rural"))
+urban_reg <- lm(Fertility ~ Education + Catholic + Infant.Mortality, 
+                data = subset(swiss, region == "Urban"))
+
+# Compare results
+stargazer(rural_reg, urban_reg, 
+          type = "text",
+          column.labels = c("Rural", "Urban"),
+          title = "Regional Regression Results")
+```
+
+
+
+Logged Variables and Elasticity
+```{r}
+# Log transformation of variables
+swiss$log_fertility <- log(swiss$Fertility)
+swiss$log_education <- log(swiss$Education)
+
+# Log-Log model (elasticity interpretation)
+log_reg <- lm(log_fertility ~ log_education + Agriculture, data = swiss)
+summary(log_reg)
+
+print("Education Elasticity:")
+print(coef(log_reg)["log_education"])
+print("A 1% increase in education is associated with approximately a")
+print(paste0(round(coef(log_reg)["log_education"] * 100, 2), "% decrease in fertility"))
+```
+

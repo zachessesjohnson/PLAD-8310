@@ -1,0 +1,555 @@
+---
+title: "PLAD8310_3_dataviz"
+author: "Zach Johnson"
+date: "`r Sys.Date()`"
+output:
+  html_document: default
+  word_document: default
+  pdf_document: default
+---
+
+
+### Introduction to `ggplot2`
+
+Today we will explore `ggplot2`, one of the most powerful and widely-used R packages for creating visually appealing and informative graphics. It integrates seamlessly with other R packages, making it a key tool for data visualization. This lesson focuses on introducing its basic syntax and core functionalities. We’ll build on these skills throughout the semester.
+
+---
+
+### Installing and Loading Packages
+
+Before we dive into the lesson, ensure that you have all the necessary packages installed. Installing a package is a one-time process, but you need to load it every time you start a new R session. Here’s how you do it:
+
+```{r install_packages, eval=FALSE}
+# List of required packages
+packages <- c("ggplot2", "tidyverse", "patchwork", "datasets", "dplyr", 
+              "ggrepel", "scales", "gridExtra", "ggExtra", "ggpubr", "reshape2", "devtools")
+
+# Install any missing packages
+new_packages <- packages[!(packages %in% installed.packages()[,"Package"])]
+if(length(new_packages)) install.packages(new_packages)
+
+# Load all packages
+lapply(packages, library, character.only = TRUE)
+```
+
+Let’s load these packages into our current environment.
+
+```{r libraries, echo=TRUE, warning=FALSE}
+library(ggplot2)
+library(tidyverse)
+library(patchwork)
+```
+
+For fun, I'd like to show you some of the cool data viz packages people have created in R. Your new "devtools" package allows you to down customizable packages directly from R, just like so:
+
+```{r}
+devtools::install_github("MatthewBJane/ThemePark")
+```
+
+Below we have a Barbie-themed scatter plot!
+
+```{r}
+library(ThemePark)
+
+# Generate sample data
+set.seed(123)
+data <- data.frame(
+  x = rnorm(100, 0, 1),
+  y = rnorm(100, 0, 1)
+)
+
+# Barbie-inspired scatter plot with added glam 
+ggplot(data, aes(x = x, y = y, color = y)) +
+  geom_point(size = 5, alpha = 0.8, shape = 21, fill = "hotpink") +  # Bigger, glossy points
+  scale_color_gradient(low = "pink", high = "deeppink") +  # Gradient color scheme
+  labs(
+    title = "Barbie Dream Data",
+    subtitle = "A fabulous scatter plot",
+    x = "Barbie Dimension 1",
+    y = "Barbie Dimension 2"
+  ) +
+  theme_barbie() +  # Apply the Barbie theme
+  theme(
+    plot.title = element_text(size = 24, face = "bold", color = "hotpink3"), 
+    plot.subtitle = element_text(size = 16, face = "italic", color = "purple4"),
+    panel.grid.major = element_line(color = "white", linetype = "dashed")
+  )
+
+```
+
+And Oppenheimer!
+
+```{r}
+# Generate sample data
+set.seed(42)
+data <- data.frame(
+  x = rnorm(100, 0, 1),
+  y = rnorm(100, 0, 1)
+)
+
+# Oppenheimer-style scatter plot with a dramatic feel
+ggplot(data, aes(x = x, y = y, color = y)) +
+  geom_point(size = 4, alpha = 0.8, shape = 16) +  # Small, intense points
+  scale_color_gradient(low = "orange", high = "red4") +  # Nuclear explosion vibes
+  labs(
+    title = "Oppenheimer Scatterplot",
+    subtitle = "Ominous data points",
+    x = "Atomic Dimension X",
+    y = "Atomic Dimension Y"
+  ) +
+  theme_oppenheimer() +  # Apply the Oppenheimer theme
+  theme(
+    plot.title = element_text(size = 24, face = "bold", color = "red3"), 
+    plot.subtitle = element_text(size = 16, face = "italic", color = "darkorange3"),
+    panel.background = element_rect(fill = "black"),  # Dark mode
+    panel.grid.major = element_line(color = "darkred", linetype = "dotted")
+  )
+
+```
+
+
+---
+
+
+
+
+
+
+
+
+### Loading and Understanding the Data
+
+We'll work with data from 1977 that evaluates 43 U.S. Superior Court judges on various performance indicators. This dataset, `USJudgeRatings`, is preloaded in R.
+
+```{r data, echo=TRUE}
+# Load the dataset
+data("USJudgeRatings", package = "datasets")
+judge_ratings <- USJudgeRatings
+
+# View dataset documentation
+?USJudgeRatings
+```
+
+Good practice when analyzing data involves visualizing key variables of interest before performing analyses. Let’s start with a single variable’s distribution using a histogram.
+
+
+--- PART 1
+
+### Basic Histogram
+
+To plot the distribution of "Perceived Judicial Integrity" (`INTG`), we use `geom_histogram()`. `ggplot2` syntax is consistent across different plot types.
+
+```{r histogram}
+# Basic histogram
+histogram <- ggplot(judge_ratings, aes(INTG)) + #creates the ggplot object
+  geom_histogram() #adds the histogram layer to represent data
+histogram
+```
+
+---
+
+
+
+### Enhancing the Plot
+
+We can layer additional features on top of the basic histogram. For example, adding a kernel density smoother:
+
+```{r kernel}
+# Histogram with a density smoother
+kernel1 <- ggplot(judge_ratings, aes(INTG)) + #creates the ggplot object
+  geom_histogram(aes(y = ..density..), bins = 30, fill = "purple", alpha = 0.7) #adds histogram layer with density scale, bins, color, and transparency
+kernel1
+```
+
+This code differs from a basic `ggplot` histogram by incorporating a density scale and overlaying a kernel density estimate. The `geom_histogram(aes(y = ..density..))` ensures that the histogram is normalized to represent a probability density rather than raw counts.
+
+```{r kernel}
+# Histogram with a density smoother
+kernel2 <- ggplot(judge_ratings, aes(INTG)) +
+  geom_histogram(aes(y = ..density..), bins = 30, fill = "blue", alpha = 0.7) +
+  geom_density(color = "red", size = 1) #adds density smoother with color and line size
+kernel2
+```
+
+The addition of `geom_density(color = "red", size = 1)` further distinguishes the plot by superimposing a smooth kernel density curve, providing a continuous estimate of the underlying distribution. This combination allows for better visualization of the data's shape compared to a standard histogram, which only presents binned frequencies.
+
+---
+
+### Creating a Professional-Looking Plot
+
+Let’s improve the visualization by adjusting the histogram bins, styling the density smoother, adding a vertical median line, and customizing the theme and labels.
+
+```{r pretty_plot}
+pretty_plot <- ggplot(judge_ratings, aes(INTG)) +
+  theme_minimal() + #adjusts the theme to remove unnecessary grid lines
+  geom_histogram(color = "gray15", fill = "grey", binwidth = 0.2) + #changes bar color, width, and outline
+  geom_density(color = "firebrick", size = 1, bw = 0.05, position = "stack") + #changes density line color, size, and bandwidth
+  geom_vline(xintercept = median(judge_ratings$INTG), col = "navy", #changes median line color and position
+             linetype = 3, linewidth = 1) +
+  xlab("Mean Integrity Scores for 48 Judges") + #changes x-axis label
+  ylab("Count") + #changes y-axis label
+  theme(text = element_text(family = "serif")) + #changes font style
+  labs(caption = "Dotted line indicates median mean rating. Data from Hartigan, 1977") #adds caption
+pretty_plot
+```
+
+This plot differs from a basic `ggplot` histogram by incorporating multiple enhancements that improve readability and interpretation. First, `theme_minimal()` provides a cleaner, modern aesthetic by removing unnecessary grid lines and background clutter. The histogram (`geom_histogram`) is styled with a custom bin width (`binwidth = 0.2`), making binning more precise, and it is outlined in dark gray for contrast. The kernel density estimate (`geom_density`) is overlaid in a bold "firebrick" color, with a smaller bandwidth (`bw = 0.05`), making the estimate more responsive to local variations in the data. Additionally, a vertical dashed line (`geom_vline`) marks the median integrity score, helping viewers quickly identify the dataset's central tendency. The axis labels (`xlab`, `ylab`) provide clear descriptions, and a caption contextualizes the data source. Finally, `theme(text = element_text(family = "serif"))` ensures a refined typography choice, enhancing the overall visual presentation. These modifications create a more polished and informative visualization compared to a default `ggplot` histogram.
+
+---
+
+### Scatterplots for Two Variables
+
+For relationships between two continuous variables, scatterplots are ideal. Let’s examine whether `INTG` affects `RTEN` (Retention Scores).
+
+```{r scatter}
+scatterplot <- ggplot(judge_ratings, aes(INTG, RTEN)) + #creates the ggplot object
+  geom_point() #adds the scatterplot layer
+scatterplot
+```
+
+---
+
+### Adding More Features to the Scatterplot
+
+We’ll enhance this scatterplot by adding labels, adjusting the theme, and distinguishing points based on a new binary variable (`contacts7`).
+
+```{r new_frames}
+# Create a new binary variable
+judge_ratings <- judge_ratings %>% 
+  mutate(contacts7 = ifelse(CONT > 7, TRUE, FALSE))
+```
+
+```{r better_scatter}
+better_scatter <- ggplot(judge_ratings, aes(x = INTG, y = RTEN)) + 
+  theme_light() + #lighter theme for better readability
+  geom_point(aes(shape = contacts7), size = 3, color = "grey15") + #adds shape differentiation and color
+  geom_smooth(method = "lm", se = TRUE, color = "grey20", fill = "grey") + #adds linear regression line with confidence interval
+  xlab("Mean Integrity Score") + #changes x-axis label
+  ylab("Mean Retention Score") + #changes y-axies label
+  theme(text = element_text(family = "serif")) + #changes font style
+  labs(title = "Perceived Integrity and Desire to Retain Judges",
+       caption = "Data from Hartigan, 1977") + #adds title and caption
+  scale_shape_discrete(name = "Contact Rating",
+                       breaks = c("FALSE", "TRUE"),
+                       labels = c("Below 7", "Over 7")) #customizes legend
+better_scatter
+```
+
+This scatterplot enhances a basic `ggplot` scatterplot by incorporating multiple refinements for better readability and interpretation. First, `theme_light()` provides a clean and professional aesthetic, making the plot easier on the eyes compared to the default `ggplot` theme. The points (`geom_point`) are differentiated by shape using `aes(shape = contacts7)`, allowing viewers to distinguish between two categories of contact ratings while maintaining a uniform color (`grey15`). A linear regression line (`geom_smooth(method = "lm")`) is included to illustrate the relationship between integrity and retention scores, with a confidence interval (`se = TRUE`) shaded in gray for visual clarity. Custom axis labels (`xlab`, `ylab`) and a descriptive title (`labs(title = ...)`) improve context, while the caption credits the data source. The `theme(text = element_text(family = "serif"))` ensures a classic serif font, giving the plot a refined appearance. Additionally, `scale_shape_discrete` customizes the legend, making the categorical variable clearer by renaming its levels. These modifications make the visualization more informative and aesthetically polished compared to a simple scatterplot.
+
+
+
+--- Crazy Graph (With Maybe Too Much Information) ---
+
+```{r}
+library(ggExtra)
+library(ggpubr)
+
+# Calculate correlation coefficient
+corr_coef <- round(cor(judge_ratings$INTG, judge_ratings$RTEN), 3)
+
+# Create enhanced scatter plot
+enhanced_scatter <- ggplot(judge_ratings, aes(x = INTG, y = RTEN)) + 
+  theme_light(base_family = "serif") +
+  geom_point(aes(shape = contacts7, color = contacts7), 
+             size = 3, alpha = 0.7) +
+  geom_smooth(method = "lm", se = TRUE, 
+              color = "darkblue", fill = "lightblue", alpha = 0.2) +
+  xlab("Mean Integrity Score") +
+  ylab("Mean Retention Score") +
+  labs(title = "Perceived Integrity and Desire to Retain Judges",
+       subtitle = paste("Correlation coefficient:", corr_coef),
+       caption = "Data from Hartigan, 1977") +
+  scale_color_manual(name = "Contact Rating",
+                    values = c("FALSE" = "#E41A1C", "TRUE" = "#377EB8"),
+                    labels = c("Below 7", "Over 7")) +
+  scale_shape_manual(name = "Contact Rating",
+                    values = c("FALSE" = 16, "TRUE" = 17),
+                    labels = c("Below 7", "Over 7")) +
+  theme(
+    plot.title = element_text(size = 14, face = "bold"),
+    plot.subtitle = element_text(size = 10, color = "grey40"),
+    legend.position = "bottom"
+  )
+
+# Add marginal distributions
+ggMarginal(enhanced_scatter, type = "density", fill = "lightgrey")
+```
+
+This scatterplot builds on previous versions by incorporating additional refinements and layers of information. The use of `theme_light(base_family = "serif")` maintains a clean and professional aesthetic while ensuring a classic font style. The points (`geom_point`) are now differentiated by both shape and color (`aes(shape = contacts7, color = contacts7)`), making it easier to distinguish between the two categories of contact ratings. The linear regression line (`geom_smooth(method = "lm")`) remains, but it is now styled in dark blue with a light blue confidence interval (`fill = "lightblue", alpha = 0.2`), improving contrast. A key addition is the subtitle displaying the correlation coefficient (`subtitle = paste("Correlation coefficient:", corr_coef)`), providing a numerical summary of the relationship. The legend is refined using `scale_color_manual` and `scale_shape_manual`, ensuring clear category labeling. Lastly, `theme(plot.title = element_text(...))` enhances the title's visibility, and `legend.position = "bottom"` improves space efficiency.
+
+### WHY THIS HAS TOO MUCH INFORMATION
+While each individual element adds value, the overall effect is information overload. The combination of both color and shape to distinguish categories can be redundant and visually cluttered, especially for a relatively small dataset. The correlation coefficient, while useful, may be unnecessary since the trend is already visible in the regression line. The inclusion of a confidence interval, while informative, adds another visual layer that competes with the colored points. Additionally, multiple aesthetic modifications (custom colors, fonts, legend positioning, and title styling) may distract from the core message of the plot. Simplifying the design by either reducing redundancy in point differentiation or removing less critical elements (e.g., correlation coefficient or confidence interval) could make the visualization more digestible without losing key insights.
+
+---
+
+### Using Custom Color Palettes
+
+You can define custom color palettes to standardize your visuals.
+
+```{r color1}
+# Define a color-blind-friendly palette
+cbpalette <- c("#999999", "#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7")
+
+# Categorize diligence scores and plot
+judge_ratings <- judge_ratings %>% 
+  mutate(dilg_cat = cut(DILG, 
+                        breaks = c(5, 6, 7, 8, 8.9, 10),
+                        labels = c("Very Low", "Low", "Medium", "High", "Very High")))
+
+color_bars <- ggplot(judge_ratings, aes(x = dilg_cat, color = dilg_cat, fill = dilg_cat)) + #creates ggplot object for categorical data
+  theme_light() +
+  geom_bar() + #adds bar chart layer
+  scale_fill_manual(values = cbpalette) + #customizes fill colors
+  scale_colour_manual(values = cbpalette) + #customizes line colors
+  theme(text = element_text(family = "serif"), 
+        legend.position = "none", 
+        plot.title = element_text(hjust = 0.5)) + #changes font style, removes legend, centers title
+  xlab(" ") + #removes x-axis label
+  ylab(" ") + #removes y-axis label
+  labs(title = "Judge Diligence Ratings",  
+       caption = "Data from Hartigan, 1977") #adds title and caption
+color_bars
+```
+
+This bar chart differs from a basic `ggplot` bar chart primarily through its use of a custom color-blind-friendly palette (`cbpalette`). Instead of relying on the default `ggplot` colors, `scale_fill_manual` and `scale_colour_manual` apply a carefully selected set of distinguishable colors, ensuring better accessibility and visual appeal. Each category of diligence (`dilg_cat`) is assigned a unique color, enhancing interpretability. The use of both `color = dilg_cat` and `fill = dilg_cat` ensures that the bars stand out while maintaining consistency. Additionally, `theme_light()` provides a clean background, and the `theme(text = element_text(family = "serif"))` refines the typography. The centered title (`plot.title = element_text(hjust = 0.5)`) and the removal of axis labels (`xlab(" ")`, `ylab(" ")`) create a minimalist aesthetic that focuses attention on the categorical distinctions rather than raw counts alone. Overall, the thoughtful color selection and design choices make this bar chart more visually structured and accessible compared to a default `ggplot` bar chart.
+
+As well, we can also use gradients within scatterplots to add another dimension to our analysis.
+```{r color2}
+color_bars2 <- ggplot(judge_ratings, aes(x=ORAL, y=WRIT)) + 
+  theme_light() +
+  geom_point(aes(colour = CONT)) +
+  scale_colour_gradient(low = "yellow", high = "purple") + 
+  theme(text=element_text(family = "serif"), 
+        legend.position="none", 
+        plot.title = element_text(hjust = 0.5)) + 
+  xlab(" ") +
+  ylab(" ") +
+  labs(caption = "Data from Hartigan, 1977")
+color_bars2
+```
+---
+
+### Combining Multiple Plots
+
+Using the `patchwork` package, we can combine multiple plots into one layout.
+
+```{r patch}
+combined_plot <- pretty_plot / (color_bars | better_scatter) #combines multiple plots into one layout
+combined_plot
+
+# Add a custom caption
+combined_plot +
+  plot_annotation(caption = "Visualizations from ggplot2. Data from Hartigan, 1977") #adds a custom caption
+```
+
+**Patchwork** is an R package that simplifies combining multiple `ggplot` visualizations into a cohesive layout without requiring complex `gridExtra` or `cowplot` functions. It operates using an intuitive syntax that mimics basic arithmetic operations, making it easy to arrange plots side by side (`p1 + p2`), stack them vertically (`p1 / p2`), or create more intricate layouts with parentheses (`(p1 | p2) / p3`). Patchwork automatically aligns axes when possible and allows for additional customization, such as adding a common title (`plot_annotation(title = "Combined Plots")`) or adjusting plot spacing. This makes it a powerful tool for comparative visualizations, dashboards, and multi-panel figures, streamlining the process of presenting multiple insights within a single figure.
+
+
+
+--- PART 2
+
+# Introduction to Data Visualization Principles
+
+Data visualization is not just about making charts; it is about conveying the right message effectively and aesthetically. This module covers key principles of data visualization theory, focusing on aspects such as color, impact, clarity, and audience understanding.
+
+---
+
+# Principles of Effective Data Visualization
+
+## 1. Choose Colors Thoughtfully
+Colors play a crucial role in making visualizations accessible and impactful. Poor color choices can mislead or confuse the audience.
+
+### Demonstration: Color Contrast
+```{r color-contrast, echo=TRUE, message=FALSE}
+library(scales)
+library(gridExtra)
+
+# Create a bar plot with improved readability (better contrast & rotated labels)
+p1 <- ggplot(mpg, aes(x = class, fill = drv)) +
+  geom_bar() +
+  labs(title = "Poor Contrast: Hard to Distinguish", fill = "Drive") +
+  scale_fill_manual(values = c("#B0B0B0", "#C0C0C0", "#D0D0D0"))
+
+
+# Create the same plot with vertical x-axis labels for better clarity
+p2 <- ggplot(mpg, aes(x = class, fill = drv)) +
+  geom_bar() +
+  labs(title = "Vertical Labels and Color", fill = "Drive Type") +
+  scale_fill_brewer(palette = "Set2") +  
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1, size = 12),  # Fully vertical labels
+    axis.text.y = element_text(size = 12),
+    legend.position = "top",
+    legend.text = element_text(size = 12),
+    plot.title = element_text(size = 14, face = "bold")
+  )
+
+# Display both improved plots
+grid.arrange(p1, p2, ncol = 2)
+```
+
+**Takeaway:** Use palettes like `RColorBrewer`, `viridis`, or custom palettes to ensure sufficient contrast, especially for colorblind audiences.
+
+---
+
+## 2. Minimize Chartjunk
+Avoid excessive decoration or non-essential elements that distract from the message.
+
+### Demonstration: Simplified vs. Overloaded Plot
+```{r chart-junk, echo=TRUE, message=FALSE}
+# Overloaded scatter plot
+p1 <- ggplot(mpg, aes(x = displ, y = hwy, color = class)) +
+  geom_point(size = 4, shape = 21, fill = "white") +
+  geom_smooth(method = "lm", se = FALSE) +
+  theme_minimal() +
+  labs(title = "Overloaded Plot", subtitle = "Too many elements distract the audience")
+
+# Simplified scatter plot
+p2 <- ggplot(mpg, aes(x = displ, y = hwy)) +
+  geom_point(aes(color = class), size = 3) +
+  labs(title = "Simplified Plot", subtitle = "Focus on the key insights") +
+  theme_light()
+
+grid.arrange(p1, p2, ncol = 2)
+```
+
+**Takeaway:** Keep the focus on your data by removing unnecessary visual elements.
+
+---
+
+## 3. Use Proper Scales and Axes
+Your audience should not struggle to interpret the scale or axis labels.
+
+### Demonstration: Logarithmic vs. Linear Scales
+```{r log-scale, echo=TRUE}
+
+# Data for demonstration
+data <- data.frame(x = c(1, 10, 100, 1000), y = c(1, 100, 1000, 10000))
+
+# Poorly formatted linear scale plot (BAD EXAMPLE)
+p1 <- ggplot(data, aes(x = x, y = y)) +
+  geom_line() +
+  labs(title = "Linear Scale (Poor Visualization)", x = "X", y = "Y") +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(size = 6, angle = 0),  # Tiny, unreadable labels
+    axis.text.y = element_text(size = 6),
+    plot.title = element_text(size = 10, face = "bold"),
+    panel.grid = element_blank()  # Remove helpful gridlines
+  )
+
+# Properly formatted log scale plot (GOOD EXAMPLE)
+p2 <- ggplot(data, aes(x = x, y = y)) +
+  geom_line() +
+  scale_x_log10() +
+  scale_y_log10() +
+  labs(title = "Logarithmic Scale", x = "Log(X)", y = "Log(Y)") +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(size = 12, angle = 45, hjust = 1),  # Readable labels
+    axis.text.y = element_text(size = 12),
+    plot.title = element_text(size = 14, face = "bold"),
+    panel.grid.major = element_line(color = "gray80"),  # Add helpful gridlines
+    panel.grid.minor = element_line(color = "gray90")
+  )
+
+# Display both plots side by side for contrast
+grid.arrange(p1, p2, ncol = 2)
+
+```
+
+**Takeaway:** Use logarithmic scales for data with large ranges or exponential growth patterns to improve clarity.
+
+---
+
+## 4. Highlight Key Insights
+Use annotations and visual emphasis to draw attention to important findings.
+
+```{r annotations, echo=TRUE}
+library(ggrepel)
+
+# Example dataset: GDP per capita vs. life expectancy (using built-in `gapminder` dataset alternative)
+# Simulating country data
+set.seed(123)
+country_data <- data.frame(
+  country = c("USA", "Canada", "Germany", "France", "UK", "Japan", "Brazil", "India", "China", "South Africa"),
+  gdp_per_capita = c(65000, 48000, 52000, 49000, 47000, 42000, 15000, 8000, 10000, 13000),
+  life_expectancy = c(79, 82, 81, 82, 80, 84, 75, 69, 77, 64)
+)
+
+# BAD EXAMPLE: Labeling every single country (cluttered & unreadable)
+p1 <- ggplot(country_data, aes(x = gdp_per_capita, y = life_expectancy)) +
+  geom_point(size = 4, color = "blue") +
+  geom_text_repel(aes(label = country), size = 4) +  # Every country labeled (cluttered)
+  labs(title = "Cluttered Labels: Hard to Read", 
+       x = "GDP per Capita (USD)", y = "Life Expectancy (Years)") +
+  theme_minimal()
+
+# GOOD EXAMPLE: Labeling only Canada (focused insight)
+p2 <- ggplot(country_data, aes(x = gdp_per_capita, y = life_expectancy)) +
+  geom_point(size = 4, color = "blue") +
+  geom_text_repel(data = filter(country_data, country == "Canada"), 
+                  aes(label = country), color = "red", size = 6, fontface = "bold") +  
+  labs(title = "Key Highlight: Canada Only", 
+       subtitle = "Avoid unnecessary labels for better readability",
+       x = "GDP per Capita (USD)", y = "Life Expectancy (Years)") +
+  theme_minimal()
+
+# Display both plots side by side
+library(gridExtra)
+grid.arrange(p1, p2, ncol = 2)
+
+```
+
+**Takeaway:** Adding labels and annotations helps your audience grasp the story behind the data.
+
+---
+
+## 5. Align Visualization with Audience
+Consider your audience’s familiarity with the data and choose visualization types and complexity accordingly.
+
+### Demonstration: Complex vs. Simple Visualizations
+```{r audience-alignment, echo=TRUE}
+library(reshape2)
+
+# Compute correlation matrix & reshape for heatmap
+cor_data <- cor(mtcars)
+melted_cor <- melt(cor_data)
+
+# BAD EXAMPLE: Overcrowded heatmap with unreadable labels
+p1 <- ggplot(melted_cor, aes(x = Var1, y = Var2, fill = value)) +
+  geom_tile() +
+  labs(title = "Overcrowded Heatmap", 
+       subtitle = "Dense, unclear labels make interpretation difficult") +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5, size = 6),  # Tiny, unreadable labels
+    axis.text.y = element_text(size = 6)
+  )
+
+# GOOD EXAMPLE: Focused scatterplot of a key correlation with trendline
+p2 <- ggplot(mtcars, aes(x = hp, y = mpg)) +
+  geom_point(alpha = 0.7, color = "blue") +
+  geom_smooth(method = "lm", se = FALSE, color = "red") +  # Add correlation trendline
+  labs(title = "Focused Scatterplot", 
+       subtitle = "Highlights a key correlation with clear interpretation",
+       x = "Horsepower (HP)", y = "Miles per Gallon (MPG)") +
+  theme_light() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold"),
+    axis.text = element_text(size = 12)
+  )
+
+# Display both charts side by side
+grid.arrange(p1, p2, ncol = 2)
+
+```
+
+**Takeaway:** Match the complexity of your visualization to the expertise of your audience.
+
+---
+
+# Conclusion
+Effective data visualization requires intentional design and an understanding of your audience. By applying principles like thoughtful color choices, reducing chartjunk, proper scaling, highlighting key points, and aligning with audience needs, you can transform data into compelling stories.

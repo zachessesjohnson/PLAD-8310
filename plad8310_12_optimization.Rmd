@@ -1,0 +1,415 @@
+---
+title: "PLAD8310_12_Optimization_and_MLE"
+author: "Zachary Esses Johnson"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+## Introduction
+
+Optimization allows us to find the "best" parameters for a model by maximizing or minimizing a function. In this lecture, we’ll explore optimization techniques in R and connect them to key statistical concepts in **Maximum Likelihood Estimation (MLE)**.
+
+Our objectives are to learn:
+
+1. **Single-parameter optimization** using `optimize()`
+2. **Multi-parameter optimization** with `maxLik`
+3. **Use of gradients** to speed up optimization
+4. **Key theoretical properties of MLE**
+5. **Construction of confidence intervals**
+6. **Hypothesis testing using Wald and Likelihood Ratio tests**
+
+```{r setup, warning=FALSE, message=FALSE}
+library(maxLik)
+library(ggplot2)
+```
+
+---
+
+## Part I: Optimizing in R
+
+### Single-Parameter Optimization with `optimize()`
+
+#### Example 1: Minimizing a Quadratic Function
+
+We define \(f(x) = 5 + 3x^2 - 3x\). This function has a clear minimum (because the coefficient of \(x^2\) is positive). Let's use `optimize()` to find the value of \(x\) that minimizes it.
+
+```{r}
+curv <- function(x) { 5 + 3 * x^2 - 3 * x }
+optimize(curv, lower = -20, upper = 20)
+```
+
+**Why do we need lower and upper bounds?** Because `optimize()` is a bounded optimizer. Without bounds, the function wouldn’t know where to search. Also, bounds can reflect domain knowledge (e.g., age ≥ 0).
+
+#### Example 2: Maximizing a Parabola
+
+We define \(g(x) = -x^2 + 4x + 1\), a downward-opening parabola. Let’s find the maximum.
+
+```{r}
+parabola <- function(x) { -x^2 + 4 * x + 1 }
+optimize(parabola, lower = -10, upper = 10, maximum = TRUE)
+```
+
+**Note:** The `maximum = TRUE` argument tells `optimize()` to look for a maximum, not a minimum.
+
+#### Example 3: Minimizing an Exponential Function
+
+We define \(h(x) = e^x + x^2\), which grows quickly.
+
+```{r}
+exp_func <- function(x) { exp(x) + x^2 }
+optimize(exp_func, lower = -5, upper = 5)
+```
+
+This shows `optimize()` can handle non-polynomial functions too.
+
+---
+
+## Part II: MLE in R using `maxLik`
+
+### Estimating the Mean of a Normal Distribution
+
+Let’s assume we know the variance (\(\sigma^2 = 2\)) and want to estimate the mean (\(\mu\)).
+
+#### Step 1: Simulate Data
+
+```{r}
+set.seed(999)
+x <- rnorm(1000, mean = 5, sd = 2)
+```
+
+#### Step 2: Write the Log-Likelihood
+
+\[
+\ell(\mu) = \sum_{i=1}^n \log f(x_i; \mu)
+\]
+
+```{r}
+loglikfun <- function(mu) {
+  sigma <- 2 # Known standard deviation
+  sum(dnorm(x, mean = mu, sd = sigma, log = TRUE)) # Log-likelihood
+}
+```
+
+## What it does:
+This function calculates how likely our observed data `x` would be if the true population mean were `mu` (with a known standard deviation of 2).
+
+## Explanation:
+1. **Input**: Takes `mu` (a proposed mean) as input
+2. **Fixed parameter**: Uses a known standard deviation `sigma = 2`
+3. **Calculation**: 
+   - `dnorm(x, mean = mu, sd = sigma, log = TRUE)` calculates the log of the probability density for each data point
+   - `sum()` adds these log values together to get the total log-likelihood
+
+This function is then passed to `maxLik()` to find the value of `mu` that makes our data most probable.
+
+#### Step 3: Estimate with `maxLik`
+
+```{r}
+mle <- maxLik(logLik = loglikfun, start = c(mu = 0))
+summary(mle)
+```
+
+**Note:** The estimate should be close to 5, the true mean.
+
+---
+
+### Estimating Two Parameters: \(\mu\) and \(\sigma\)
+
+Now we estimate both the mean and the standard deviation.
+
+```{r}
+loglikfun2 <- function(param) {
+  mu <- param[1]
+  sigma <- param[2]
+  if (sigma <= 0) return(NA)
+  sum(dnorm(x, mean = mu, sd = sigma, log = TRUE))
+}
+
+mle2 <- maxLik(logLik = loglikfun2, start = c(mu = 0, sigma = 1))
+summary(mle2)
+```
+
+## What it does:
+
+1. **Parameter vector**: Instead of just estimating μ, we now estimate both μ and σ together in a parameter vector
+   - `param[1]` is the mean (μ)
+   - `param[2]` is the standard deviation (σ)
+
+2. **Constraint**: The line `if (sigma <= 0) return(NA)` ensures the standard deviation is positive (why?)
+
+3. **Starting values**: `start = c(mu = 0, sigma = 1)` provides initial guesses for the optimization algorithm
+
+4. **Optimization**: `maxLik()` searches for the parameter values that maximize the log-likelihood function
+
+---
+
+### Adding Gradients to Speed Things Up
+
+Providing gradients helps the optimizer converge faster and more accurately. Here’s the gradient of the log-likelihood:
+
+\[
+\frac{\partial \ell}{\partial \mu} = \sum \frac{x_i - \mu}{\sigma^2}
+\]
+
+```{r}
+loglik_grad <- function(param) {
+  mu <- param[1]
+  sigma <- 2
+  grad <- sum((x - mu) / sigma^2)
+  return(grad)
+}
+
+mle_grad <- maxLik(logLik = loglikfun, grad = loglik_grad, start = c(mu = 0))
+summary(mle_grad)
+```
+
+---
+
+## Part III: Confidence Intervals and Hypothesis Testing
+
+MLEs are asymptotically normal, so:
+
+\[
+\hat{\theta} \pm 1.96 \times SE(\hat{\theta})
+\]
+
+We calculate standard errors from the inverse of the Hessian matrix, which is automatically computed by `maxLik`. Here's how to construct confidence intervals for the estimated parameters:
+
+```{r}
+new_mle <- function(data) {
+  # Define the negative log-likelihood function for optimization
+  neg_loglik <- function(params) {
+    mu <- params[1]
+    sigma <- params[2]
+    
+    # Return large value if sigma is negative or zero
+    if (sigma <= 0) return(1e10)
+    
+    # Calculate negative log-likelihood
+    -sum(dnorm(data, mean = mu, sd = sigma, log = TRUE))
+  }
+  
+  # Starting values based on data
+  start <- c(mean(data), sd(data))
+  
+  # Optimize using base R functions
+  result <- optim(start, neg_loglik, hessian = TRUE)
+  
+  # Extract parameter estimates
+  mu_hat <- result$par[1]
+  sigma_hat <- result$par[2]
+  
+  # Calculate standard errors
+  se <- sqrt(diag(solve(result$hessian)))
+  
+  # Calculate 95% confidence intervals
+  ci_lower <- result$par - 1.96 * se
+  ci_upper <- result$par + 1.96 * se
+  
+  # Create confidence interval table
+  ci_table <- data.frame(
+    Parameter = c("mu", "sigma"),
+    Estimate = result$par,
+    SE = se,
+    CI_Lower = ci_lower,
+    CI_Upper = ci_upper
+  )
+  
+  # Return results
+  return(list(
+    Estimates = c(mu = mu_hat, sigma = sigma_hat),
+    CI = ci_table
+  ))
+}
+```
+
+```{r}
+# Simulate data
+set.seed(999)
+data <- rnorm(1000, mean = 5, sd = 2)
+
+# Run new MLE
+results <- new_mle(data)
+
+# View results
+results$Estimates
+results$CI
+```
+
+The code leverages a fundamental property of maximum likelihood estimators: under certain regularity conditions, MLEs are asymptotically normally distributed around the true parameter values. This means:
+
+\[
+\sqrt{n}(\hat{\theta} - \theta_0) \stackrel{d}{\rightarrow} N(0, I(\theta_0)^{-1})
+\]
+
+Where:
+- $\hat{\theta}$ is the MLE
+- $\theta_0$ is the true parameter value
+- $I(\theta_0)$ is the Fisher Information matrix
+
+The function performs three key operations:
+
+1. **Parameter Estimation**: Uses `optim()` to find the values of μ and σ that minimize the negative log-likelihood.
+
+2. **Standard Error Calculation**: Computes the variance-covariance matrix by inverting the Hessian matrix:
+   ```r
+   se <- sqrt(diag(solve(result$hessian)))
+   ```
+   - The Hessian is the matrix of second derivatives of the log-likelihood
+   - Its inverse approximates the variance-covariance matrix of the parameters
+   - The square roots of the diagonal elements are the standard errors
+
+3. **Confidence Interval Construction**: Applies the formula $\hat{\theta} \pm 1.96 \times SE(\hat{\theta})$ to create 95% confidence intervals:
+   ```r
+   ci_lower <- result$par - 1.96 * se
+   ci_upper <- result$par + 1.96 * se
+   ```
+---
+
+### Hypothesis Testing
+
+#### Wald Test
+
+The Wald test evaluates whether a parameter is significantly different from a hypothesized value (\(\theta_0\)):
+
+\[
+z = \frac{\hat{\theta} - \theta_0}{SE(\hat{\theta})}, \quad p = 2 \cdot [1 - \Phi(|z|)]
+\]
+
+```{r}
+# First, run the function and store the results
+model <- new_mle(data)
+
+# Then access the estimates
+theta_0 <- 0  # Your hypothesis value
+z_stat <- (model$Estimates["mu"] - theta_0) / model$CI$SE[1]
+p_value <- 2 * (1 - pnorm(abs(z_stat)))
+
+cat("Z-statistic:", z_stat, "\n")
+cat("P-value:", p_value, "\n")
+```
+
+Alternatively, the `summary()` function already provides Wald test results for all parameters.
+
+---
+
+#### Likelihood Ratio Test (LRT)
+
+The likelihood ratio test compares a constrained model (under the null hypothesis) to the unconstrained model:
+
+\[
+LR = -2 \cdot \log \left( \frac{L(\theta_0)}{L(\hat{\theta})} \right) \sim \chi^2_{df}
+\]
+
+Here’s how to perform an LRT in R:
+
+```{r}
+lr_test <- function(data, null_value) {
+  # Log-likelihood function for normal distribution
+  loglik <- function(params, data) {
+    mu <- params[1]
+    sigma <- params[2]
+    if (sigma <= 0) return(-Inf)
+    sum(dnorm(data, mean = mu, sd = sigma, log = TRUE))
+  }
+  
+  # Fit unrestricted model (both μ and σ are free)
+  full_model <- optim(c(mean(data), sd(data)), 
+                     function(p) -loglik(p, data),
+                     method = "BFGS")
+  full_loglik <- -full_model$value
+  
+  # Fit restricted model (μ = null_value, only σ is free)
+  restricted_model <- optim(sd(data), 
+                           function(s) -loglik(c(null_value, s), data),
+                           method = "BFGS")
+  restricted_loglik <- -restricted_model$value
+  
+  # Calculate likelihood ratio statistic
+  lr_stat <- 2 * (full_loglik - restricted_loglik)
+  
+  # Calculate p-value (df = 1 parameter restriction)
+  p_value <- pchisq(lr_stat, df = 1, lower.tail = FALSE)
+  
+  # Return results
+  data.frame(
+    LR_Statistic = lr_stat,
+    DF = 1,
+    P_Value = p_value
+  )
+}
+```
+
+
+```{r}
+# Generate some data
+set.seed(999)
+data <- rnorm(1000, mean=5, sd=2)
+
+# Test the null hypothesis that mu = 5 (the true value)
+lr_result1 <- lr_test(data, null_value=5)
+print(lr_result1)
+
+# Test the null hypothesis that mu = 0 (false value)
+lr_result2 <- lr_test(data, null_value=0)
+print(lr_result2)
+```
+
+
+---
+
+### Visualizing the Log-Likelihood
+
+```{r}
+?curve
+```
+
+```{r}
+loglik <- function(mu) {
+  sigma <- 3
+  sum(dnorm(x, mean = mu, sd = sigma, log = TRUE))
+}
+mle <- maxLik(logLik = loglik, start = c(mu = 0))
+
+curve(sapply(x, loglik), from = 5, to = 15, col = "blue", lwd = 2,
+      xlab = expression(mu), ylab = "Log-Likelihood",
+      main = "Log-Likelihood Function")
+abline(v = coef(mle), col = "red", lty = 2)
+legend("topright", legend = c("Log-Likelihood", "Estimated Mean"),
+       col = c("blue", "red"), lty = c(1, 2), bty = "n")
+```
+
+Now with GGPLOT
+```{r}
+# Define the log-likelihood function
+loglik <- function(mu) {
+  sigma <- 3
+  sum(dnorm(x, mean = mu, sd = sigma, log = TRUE))
+}
+
+# Generate a sequence of mu values and compute the log-likelihood for each
+mu_values <- seq(5, 15, length.out = 100)
+loglik_values <- sapply(mu_values, loglik)
+
+# Create a data frame for ggplot
+loglik_df <- data.frame(mu = mu_values, loglik = loglik_values)
+
+# Estimate the MLE
+mle <- maxLik(logLik = loglik, start = c(mu = 0))
+mle_mu <- coef(mle)
+
+# Plot using ggplot2
+library(ggplot2)
+ggplot(loglik_df, aes(x = mu, y = loglik)) +
+  geom_line(color = "blue") +
+  geom_vline(xintercept = mle_mu, color = "red", linetype = "dashed") +
+  labs(
+    title = "Log-Likelihood Function",
+    x = expression(mu),
+    y = "Log-Likelihood"
+  ) +
+  theme_minimal() +
+  annotate("text", x = mle_mu, y = max(loglik_values), label = "MLE", 
+           color = "red", vjust = -1)
+```
+

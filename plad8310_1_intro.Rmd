@@ -1,0 +1,157 @@
+---
+title: "PLAD8310_1_introduction"
+author: "Zach Johnson"
+date: "`r Sys.Date()`"
+output:
+  html_document: default
+  word_document: default
+  pdf_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+### Introduction to R Programming
+
+Welcome to the first class! Today, we'll familiarize ourselves with R, RStudio, and R Markdown.
+
+If you haven’t already, please download and install both **R** and **RStudio**, and then open **RStudio**.
+
+### The Four Panes in RStudio
+
+In RStudio, you should see four main panes. (If you don’t see all four, it’s likely because no files are opened, but there will be four when you're working on a file).
+
+#### 1. **Top Left: Your Work File**
+The top left pane shows the file you're currently working on. Here you can type your code, and when you're ready to run it, select the code and press **Ctrl + Enter** (PC) or **Command + Enter** (Mac). This is where you'll write your R code, similar to how you'd work in a Stata `.do` file.
+
+#### 2. **Bottom Left: Console, Terminal, and Background Jobs**
+- **Console:** This is where you can enter commands directly. Any output will also show here, except for graphics. You can also run the same code you write in your Work File directly in the Console.
+Try typing `2 + 2` in the Console and press **Enter** to see the result.
+
+```{r console_example, eval=FALSE}
+# Try this in the Console
+2 + 2
+```
+
+- **Terminal:** The Terminal lets you run commands that interact with external tools (like GitHub). We won’t use this much in this course.
+
+- **Background Jobs:** This allows you to run code in the background while you continue working. We won’t use this for this course either.
+
+#### 3. **Bottom Right: Files, Plots, Packages, Help, Viewer, Presentation**
+- **Files:** Shows the directory of your current working file. You can change the directory by clicking the three dots, navigating to the folder you want, and setting it as your working directory. Or, you can set it using R code:
+
+```{r set_working_directory, eval=FALSE}
+# Set your working directory
+setwd("C:/path/to/your/folder")
+```
+
+- **Help:** This is probably the most important tab. If you click the Home icon here, it will show helpful resources. You can also type `?View` in the Console to learn about the `View` function, or `??ggplot2` to search for help on the `ggplot2` package.
+
+```{r help_example, eval=FALSE}
+# Try these in the Console
+?View
+??ggplot2
+```
+
+#### 4. **Top Right: Environment, History, Connections, Tutorial**
+- **Environment:** Displays all the objects (variables, data, etc.) currently loaded into R. If you need to clear them, you can either use the broom icon or type `remove(object)` in the console.
+
+
+- **History:** Shows all the commands you've run so far, so you can revisit them. You can also find these in the Console, but in a more cluttered form.
+
+- **Tutorial:** Links to tutorials that can help refresh your R knowledge. You can use this anytime you feel the need for extra practice.
+
+### Writing R Code
+
+R is a programming language, just like Python or Java. Even though RStudio has some helpful drop-down menus, you still need to get familiar with writing the actual R code. At first, simple code like `2 + 2` is easy, but by the end of the course, you’ll be writing complex code to perform statistical analyses and make effective charts.
+
+In an `.R` file, you write your code directly. In an `.Rmd` file (like this one), you need to use special "code chunks."
+
+## What is R Markdown?
+
+R Markdown is a file type (with the `.Rmd` extension) used for writing documents that include both text and R code. You can use Markdown to format your text and embed code that will run when you "Knit" the file. This generates a document (in HTML, PDF, or Word) with both the text and the results of the code.
+
+### How to Embed Code
+
+To include R code in an R Markdown file, you use "code chunks." For example:
+
+```{r cars}
+summary(cars)
+```
+
+This will run the code inside the chunk (in this case, `summary(cars)`) and include the result in the final document. 
+
+You can insert a code chunk by pressing **Ctrl + Alt + i** (PC) or **Command + Alt + i** (Mac). The code between the curly brackets defines the chunk, and R will run it when you "Knit" the document.
+
+### Including Plots
+
+You can also embed plots in your R Markdown document:
+
+```{r pressure, echo=FALSE}
+plot(pressure)
+```
+The `echo=FALSE` part tells R to only show the plot and not the code that generated it. There are other options like `include=FALSE` (which hides the code and output) or `eval=FALSE` (which prevents R from running the code altogether).
+
+### Knitting to HTML, PDF, or Word
+
+When you "Knit" a file, it turns your `.Rmd` file into either an HTML, PDF, or Word document. You don’t need any extra packages for HTML. For Word, you need a program that can open Word files. For PDFs, you’ll need **LaTeX**, as R Markdown first converts the file to LaTeX before making the PDF. If you get any errors the first time you knit to PDF, just follow the prompts to install the missing LaTeX libraries.
+
+While we won’t cover everything R Markdown can do, you can also use it to create websites with interactive features, like maps and forms, if you want to explore more in the future!
+
+### Exercises
+
+1. **Basic Arithmetic**: Try some basic arithmetic in the Console.
+    - Add, subtract, multiply, and divide two numbers.
+    - Calculate the square root of a number.
+    - Raise a number to a power.
+
+```{r arithmetic_exercises, eval=FALSE}
+# Try these in the Console
+3 + 5
+10 - 2
+4 * 7
+20 / 4
+sqrt(16)
+2^3
+```
+
+2. **Creating Variables**: Create some variables and perform operations on them.
+    - Create a variable `x` with a value of 10.
+    - Create a variable `y` with a value of 5.
+    - Add `x` and `y` together and store the result in a new variable `z`.
+    - Print the value of `z`.
+
+```{r variable_exercises, eval=FALSE}
+# Try these in the Console
+x <- 10
+y <- 5
+z <- x + y
+print(z)
+```
+
+3. **Using Functions**: Use some basic functions in R.
+    - Find the mean of a set of numbers.
+    - Find the maximum and minimum values in a set of numbers.
+    - Generate a sequence of numbers.
+
+```{r function_exercises, eval=FALSE}
+# Try these in the Console
+mean(c(1, 2, 3, 4, 5))
+max(c(1, 2, 3, 4, 5))
+min(c(1, 2, 3, 4, 5))
+seq(1, 10, by = 2)
+```
+
+4. **Data Frames**: Create and manipulate a data frame.
+    - Create a data frame with two columns: `name` and `age`.
+    - Add some data to the data frame.
+    - Print the data frame.
+
+```{r dataframe_exercises, eval=FALSE}
+# Try these in the Console
+df <- data.frame(name = c("Alice", "Bob", "Charlie"), age = c(25, 30, 35))
+print(df)
+```
+
+These exercises will help you get comfortable with R and RStudio. Feel free to experiment with the code and try out new things. Happy coding!

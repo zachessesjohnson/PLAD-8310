@@ -1,0 +1,205 @@
+
+---
+title: "PLAD8310_13_Maps_and_Data"
+author: "Zachary Esses Johnson"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+## Introduction
+
+Maps are powerful tools for political scientists. They help visualize geographic patterns in social, political, and economic data — making complex spatial trends accessible and persuasive.
+
+In this lecture, we will:
+
+1. Explore **basic mapping** using `ggplot2` and `sf`.
+2. Use **U.S. state-level data** with built-in datasets.
+3. Create **choropleth maps** to show variation across states.
+4. Map **contiguous South American countries** using the `rnaturalearth` package.
+5. Discuss how to merge **non-spatial data** with **geospatial shapefiles**.
+
+By the end of this class, you’ll know how to generate clean, meaningful maps in R using tidy data and reproducible code.
+
+---
+
+```{r}
+library(tidyverse)
+library(sf)
+library(rnaturalearth)
+library(rnaturalearthdata)
+library(maps)
+library(ggthemes)
+library(geofacet)
+library(stringr)
+```
+
+---
+
+## U.S. Maps: States and Data
+
+We’ll start with U.S. maps using the built-in `state.x77` dataset, which contains state-level statistics.
+
+### Step 1: Get U.S. State Boundaries
+
+```{r}
+states_map <- map_data("state") # Built-in map data for U.S. states
+head(states_map)
+```
+
+### Step 2: Prepare State Data
+
+Let’s use `state.x77`, a built-in matrix with state-level variables. We'll convert it into a tidy data frame and prepare it for merging.
+
+```{r}
+state_df <- as.data.frame(state.x77)
+state_df$state <- rownames(state_df)
+state_df <- state_df %>%
+  mutate(state = tolower(state)) # To match map data
+```
+
+### Step 3: Merge Map Data and State Data
+
+```{r}
+us_map_data <- left_join(states_map, state_df, by = c("region" = "state"))
+```
+
+### Step 4: Make a Choropleth Map
+
+We’ll visualize population by state.
+
+```{r}
+ggplot(us_map_data, aes(x = long, y = lat, group = group, fill = Population)) +
+  geom_polygon(color = "white") +
+  coord_fixed(1.3) +
+  scale_fill_viridis_c(option = "A") +
+  theme_minimal() +
+  labs(title = "U.S. States by Population (state.x77)",
+       fill = "Population")
+```
+
+---
+
+## Additional U.S. Map: Illiteracy Rate
+
+Let’s map another variable — illiteracy rate.
+
+```{r}
+ggplot(us_map_data, aes(x = long, y = lat, group = group, fill = Illiteracy)) +
+  geom_polygon(color = "white") +
+  coord_fixed(1.3) +
+  scale_fill_viridis_c(option = "B") +
+  theme_minimal() +
+  labs(title = "Illiteracy Rate in U.S. States (state.x77)",
+       fill = "Illiteracy Rate")
+```
+
+
+
+## Mapping South America with `rnaturalearth`
+
+Now let’s switch to South America. We’ll focus on mapping countries in the South American continent.
+
+### Step 1: Get World Countries
+
+```{r}
+# Load world data
+world <- ne_countries(scale = "medium", returnclass = "sf")
+
+# Filter for South America
+south_america <- world %>%
+  filter(region_un == "Americas" & subregion == "South America")
+```
+
+### Step 2: Quick Map of South America
+
+```{r}
+ggplot(south_america) +
+  geom_sf(fill = "lightblue", color = "gray40") +
+  theme_minimal() +
+  labs(title = "Countries in South America (Natural Earth)")
+```
+
+---
+
+## Adding Data: Simulate Political Trust Scores
+
+To demonstrate merging data, let’s simulate a simple political trust variable for each South American country.
+
+```{r}
+set.seed(8310)
+trust_data <- south_america %>%
+  st_drop_geometry() %>%
+  select(name) %>%
+  mutate(trust_score = runif(n(), min = 0, max = 10))
+
+south_america_data <- left_join(south_america, trust_data, by = "name")
+```
+
+### Step 3: Choropleth Map of Simulated Trust
+
+```{r}
+ggplot(south_america_data) +
+  geom_sf(aes(fill = trust_score), color = "white") +
+  scale_fill_viridis_c(option = "F") +
+  theme_minimal() +
+  labs(title = "Simulated Political Trust in South America",
+       fill = "Trust Score")
+```
+
+---
+
+## Additional Example: GDP per Capita in South America
+
+Let’s simulate another variable — GDP per capita.
+
+```{r}
+set.seed(2025)
+gdp_data <- south_america %>%
+  st_drop_geometry() %>%
+  select(name) %>%
+  mutate(gdp_per_capita = runif(n(), min = 5000, max = 30000))
+
+south_america_gdp_data <- left_join(south_america, gdp_data, by = "name")
+
+ggplot(south_america_gdp_data) +
+  geom_sf(aes(fill = gdp_per_capita), color = "white") +
+  scale_fill_viridis_c(option = "C") +
+  theme_minimal() +
+  labs(title = "Simulated GDP per Capita in South America",
+       fill = "GDP per Capita")
+```
+
+---
+
+## Customizing Maps: Labels and Themes
+
+You can customize labels, projection, and themes.
+
+```{r}
+ggplot(south_america_data) +
+  geom_sf(aes(fill = trust_score), color = "gray20") +
+  scale_fill_viridis_c(option = "A") +
+  theme_map() +
+  labs(title = "Simulated Political Trust in South America") +
+  theme(legend.position = "bottom")
+```
+
+---
+
+## Summary
+
+In this lecture, we covered:
+
+1. Mapping with built-in U.S. data (`state.x77`) and `map_data("state")`.
+2. How to create **choropleth maps** with variables like population and illiteracy.
+3. Faceted U.S. maps using `facet_geo`.
+4. South American country maps using `rnaturalearth` and `sf`.
+5. Merging simulated or real data with shapefiles for thematic mapping.
+6. Customizing maps with `ggplot2`.
+
+You now have tools to create insightful political maps from scratch using tidy workflows.
+```
+
+https://cran.r-project.org/web/packages/geofacet/vignettes/geofacet.html
+
+https://gadm.org/data.html

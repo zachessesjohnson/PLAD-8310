@@ -1,0 +1,191 @@
+---
+title: "PLAD8310_11"
+author: "Zachary Esses Johnson"
+date: "`r Sys.Date()`"
+output:
+  pdf_document: default
+  word_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Introduction to Programming in R
+
+Today, we’ll dive deeper into programming in R. Programming is simply giving the computer a set of instructions to follow. In R, this often involves writing code to manipulate data, perform calculations, or automate repetitive tasks. While this might sound intimidating, we’ll break it down step by step.
+
+---
+
+## Loops: Automating Repetition
+
+One of the most important tools in programming is the **loop**, which allows us to repeat a task multiple times. There are two main types of loops in R: `for` loops and `while` loops.
+
+### `for` Loops
+
+A `for` loop repeats a command for a series of pre-defined values. For example, if we want to print the numbers 1 through 5, we can use a `for` loop:
+
+```{r for_example}
+for (i in 1:5) {
+  print(i)
+}
+```
+
+Here’s what happens:
+1. The loop starts with `i = 1` and executes the code inside the curly braces `{}`.
+2. It then moves to `i = 2`, executes the code again, and so on until `i = 5`.
+
+We can also use `for` loops to perform calculations. For example, let’s calculate the squares of the numbers 1 through 5:
+
+```{r for_squares}
+for (i in 1:5) {
+  print(i^2)
+}
+```
+
+### `while` Loops
+
+A `while` loop repeats a task as long as a condition is true. For example, let’s add numbers starting from 0 until the sum exceeds 20:
+
+```{r while_example}
+sum <- 0
+i <- 1
+while (sum <= 20) {
+  sum <- sum + i
+  print(sum)
+  i <- i + 1
+}
+```
+
+Here’s what happens:
+1. The loop starts with `sum = 0` and `i = 1`.
+2. It adds `i` to `sum` and prints the result.
+3. It increments `i` by 1 and checks if `sum` is still less than or equal to 20. If so, it repeats the process.
+
+---
+
+## Storing Results from Loops
+
+Sometimes, we want to save the results of a loop for later use. For example, let’s store 10 random numbers from a Poisson distribution:
+
+```{r loop_store}
+set.seed(999)
+for (k in 1:10) {
+  print(rnorm(n = 1, mean = 0, sd = 1))
+}
+```
+
+Recall from last class the`rnorm()` function which generates random numbers from a normal distribution with a mean of 0 and standard deviation of 1. Each iteration of the loop generates and prints one new random number.
+
+---
+
+## Conditional Statements: Making Decisions
+
+In programming, we often need to make decisions based on certain conditions. This is where conditional statements like `if` and `if-else` come in.
+
+### `if` Statements
+
+An `if` statement checks a condition and executes code only if the condition is true. For example, let’s check if a number is positive:
+
+```{r if_example}
+if (5 > 0) {
+  print("The number is positive")
+}
+```
+
+### `if-else` Statements
+
+An `if-else` statement allows us to specify what happens if the condition is false. For example:
+
+```{r if_else_example}
+if (-3 > 0) {
+  print("The number is positive")
+} else {
+  print("The number is not positive")
+}
+```
+
+We can also chain multiple conditions using `else if`:
+
+```{r if_elseif_example}
+x <- 0
+if (x > 0) {
+  print("The number is positive")
+} else if (x < 0) {
+  print("The number is negative")
+} else {
+  print("The number is zero")
+}
+```
+
+---
+
+## Writing Functions: Reusable Code
+
+Functions allow us to write reusable blocks of code. In R, we define a function using the following syntax:
+
+```{r function_syntax}
+function_name <- function(parameters) {
+  # Code to execute
+}
+```
+
+### Example 1: A Simple Function
+
+Let’s write a function to calculate the circumference of a circle given its radius:
+
+```{r function1}
+circumference <- function(r) {
+  2 * pi * r
+}
+print(circumference(2))
+```
+
+### Example 2: A Function with Multiple Outputs
+
+We can also write functions that return multiple outputs. For example, let’s create a function that calculates both the mean and median of a set of numbers:
+
+```{r function2}
+mean_median <- function(vector) {
+  mean <- mean(vector)
+  median <- median(vector)
+  return(c(mean, median))
+}
+print(mean_median(c(1, 2, 3, 4, 5, 6, 100)))
+```
+
+### Example 3: A Function with Multiple Parameters
+
+Functions can take multiple parameters. For example, let’s calculate the Theil coefficient for a uniform distribution with minimum value `a` and maximum value `b`:
+
+```{r function3}
+theil_uniform <- function(a, b) {
+  log(2 * a / ((a + b) * sqrt(exp(1)))) + 
+    (b^2 / (b^2 - a^2)) * log(b / a)
+}
+print(theil_uniform(1, 10))
+print(theil_uniform(1, 100))
+```
+
+---
+
+## Debugging: Fixing Errors in Your Code
+
+When writing code, you’ll inevitably encounter errors. Debugging is the process of finding and fixing these errors. Here are some tips:
+
+1. **Read the Error Message**: R’s error messages often tell you exactly what’s wrong.
+2. **Use `print()` Statements**: Add `print()` statements to your code to see what’s happening at each step.
+3. **Check Your Syntax**: Make sure all parentheses, brackets, and quotes are properly closed.
+
+For example, let’s debug a function with a syntax error:
+
+```{r debugging}
+# This function has an error
+broken_function <- function(x) {
+  result <- x + 2
+  print(result)
+  return(result)
+}
+# Fix: Add the missing closing parenthesis
+```
